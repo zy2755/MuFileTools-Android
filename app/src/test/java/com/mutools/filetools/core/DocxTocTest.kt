@@ -11,7 +11,7 @@ import java.util.zip.ZipFile
  */
 class DocxTocTest {
 
-    private val samples = File("../../samples")
+    private val samples = File("../samples")
     private val out = File("build/tmp/docx").apply { mkdirs() }
 
     @Test

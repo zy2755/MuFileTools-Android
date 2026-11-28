@@ -1,9 +1,13 @@
 # 小睦文件转换器 · Android 版（MuFileTools for Android）
 
-桌面版 [MuFileTools](../README.md) 的 Android 适配版：工具箱风格首页（分类标签 +
-工具图标网格，点卡片进入工具子页），界面沿用同一套浅/深色配色与中文文案。
+桌面版 [MuFileTools](https://github.com/zy2755/MuFileTools) 的 Android 适配版：工具箱风格首页
+（分类标签 + 工具图标网格，点卡片进入工具子页），界面沿用同一套浅/深色配色与中文文案。
 
 现有 **五个工具**：页面提取 / PDF 工具箱 / Word 加目录 / 图片转 ICO / 图片批量处理。
+
+> 本仓库**只放安卓端**（Kotlin + Gradle，仓库根就是 Gradle 根）。
+> 桌面版（Python + PyQt，带 exe 打包脚本）在 [zy2755/MuFileTools](https://github.com/zy2755/MuFileTools)。
+> 两边功能对照着看，同名工具的算法思路是互相对齐的。
 
 - **应用名**：小睦文件转换器
 - **包名**：`com.mutools.filetools`
@@ -16,7 +20,9 @@
 
 ## 安装
 
-1. 把 `dist_android/MuFileTools-v1.4.0-android.apk` 传到手机（微信/QQ/数据线均可）；
+1. 把打好的 `dist_android/MuFileTools-v1.4.0-android.apk` 传到手机（微信/QQ/数据线均可）；
+   —— 包不在仓库里（`.gitignore` 排除了 `dist_android/`），拿到包的办法是自己打一次，
+   见下面「构建」一节；
 2. 点开安装。系统可能提示「未知来源应用」，允许一次即可；
 3. 打开后：首页用分类标签筛选工具，点卡片进入工具子页，左上角「←」或系统返回键回首页；
    右上角按钮循环切换 **跟随系统 → 浅色 → 深色** 外观。
@@ -72,7 +78,7 @@
 > 功能本身没有删减。同时修掉了 v1.0.0 里标题顶进系统状态栏的问题。
 > 各版本都用同一个密钥库签名，可直接覆盖安装，不用卸载。
 
-> APK 使用 `android/keystore/mufiletools.keystore` 签名（开发签名）。
+> APK 使用 `keystore/mufiletools.keystore` 签名（开发签名）。
 > 该密钥库不进仓库，详见「签名」一节；后续版本必须继续用同一个密钥库签名，
 > 否则手机上无法覆盖安装。
 
@@ -226,14 +232,27 @@ PPT / Excel 之所以能补上，是因为它们**天生就是固定版式或方
 本机已验证（Windows + JDK 17 + `D:/Program/Android/SDK`）：
 
 ```bash
-cd android
-# local.properties 里 sdk.dir 指向 Android SDK，按需修改
+# 在仓库根目录（就是 Gradle 根目录）执行
 gradle assembleRelease          # 产物 app/build/outputs/apk/release/app-release.apk
-gradle testDebugUnitTest        # ICO 编码器结构自测（纯 JVM，无需设备）
+gradle testDebugUnitTest        # 纯 JVM 单测，11 个用例，无需设备
 ```
 
+`local.properties` 里 `sdk.dir` 指向 Android SDK，按需修改（模板见下节「签名」，同一个文件）。
+
 本项目未带 gradle wrapper jar，可直接用本机 Gradle 8.9，或在 Android Studio 里
-打开 `android/` 目录让它自动配好。
+打开**仓库根目录**让它自动配好。
+
+### 单测用的样例文档
+
+`app/src/test` 下的两个测试类会读 `samples/` 里的真实文档（`样例方案.docx`、
+`样例演示.pptx`、`样例数据.xlsx`）。这些样例**不进仓库**（体积偏大且可再生成），
+新克隆下来时先跑一次：
+
+```bash
+python tools/make_samples.py     # 需要 reportlab / openpyxl；pptx 那步要 pywin32+Office
+```
+
+生成后 `gradle testDebugUnitTest` 才有东西可读；缺文件时用例会直接报「样例不存在」。
 
 ### 签名
 
@@ -241,11 +260,12 @@ gradle testDebugUnitTest        # ICO 编码器结构自测（纯 JVM，无需�
 `app/build.gradle.kts` 按下面的顺序读取签名信息，读不到只影响 `assembleRelease`，
 `gradle assembleDebug` 始终可用（自动使用 debug 签名）：
 
-1. `android/local.properties`（已在 `.gitignore` 中）：
+1. `local.properties`（仓库根，已在 `.gitignore` 中，和 `sdk.dir` 同一个文件）：
    ```properties
+   sdk.dir=D:/Program/Android/SDK
    keystore.pass=你的密钥库口令
    keystore.alias=mufiletools
-   # 可选，默认 ../keystore/mufiletools.keystore
+   # 可选，默认 ../keystore/mufiletools.keystore（路径相对 app 模块）
    keystore.path=../keystore/mufiletools.keystore
    ```
 2. 环境变量 `MUKEYSTORE_PASS`（CI 或无 local.properties 时）
@@ -256,9 +276,11 @@ gradle testDebugUnitTest        # ICO 编码器结构自测（纯 JVM，无需�
 ## 工程结构
 
 ```
-android/
+MuFileTools-Android/             ← 仓库根，同时也是 Gradle 根（没有嵌套的 android/ 了）
   keystore/mufiletools.keystore   签名密钥库（开发用，不进仓库）
-  settings.gradle.kts / build.gradle.kts / gradle.properties
+  app_icon.ico                    源图标（tools/make_android_icons.py 用它生成各密度 mipmap）
+  settings.gradle.kts / build.gradle.kts / gradle.properties / .gitattributes
+  tools/                          一次性脚本：图标生成、样例文档生成（Python）
   app/
     build.gradle.kts              AGP 8.7.3 · Kotlin 2.0.21 · compileSdk 35 · minSdk 26
     src/main/AndroidManifest.xml  无权限声明
@@ -280,7 +302,7 @@ android/
         PdfOps.kt                 PDF 合并 / 拆分 / 旋转 / 解除密码
         ImageBatch.kt             图片批量：格式转换、降采样压体积、改尺寸
         Sharing.kt                导出结果的分享通道（FileProvider + cache 副本）
-        IcoCore.kt                ICO 位图算法（对应 iconizer.py）
+        IcoCore.kt                ICO 位图算法（对应桌面版 core/iconizer.py）
         IcoEncoder.kt             ICO 字节流打包（纯 JVM，可单测）
         ImageOps.kt               EXIF 纠偏解码 + 长图拼接
         Outputs.kt                SAF 写文件、文件名清洗与去重
@@ -311,3 +333,9 @@ PPTX / XLSX 的解析**没有引入任何第三方库**：解压用系统 `java.
 
 图标资源由 `tools/make_android_icons.py` 从 `app_icon.ico` 生成（mipmap 各密度 +
 自适应图标前景，背景色取图标边缘平均色）。
+
+## 仓库由来
+
+这个仓库是从 [zy2755/MuFileTools](https://github.com/zy2755/MuFileTools) 里原来的 `android/`
+子目录拆出来的独立仓库（2026-11-28 拆分），**提交历史一路保留**：`android/` 时期的 7 个提交
+都还在，只是路径从 `android/xxx` 变成了根下的 `xxx`。桌面端继续留在原仓库。

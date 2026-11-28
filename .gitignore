@@ -1,0 +1,27 @@
+# Gradle / Kotlin 构建产物
+.gradle/
+.kotlin/
+build/
+app/build/
+captures/
+local.properties
+local.properties.bak
+
+# 签名密钥库与口令：绝不入库（仓库是公开的）
+keystore/
+*.keystore
+*.jks
+
+# 打包出来的 APK（本地分发包，按需重建）
+dist_android/
+*.apk
+
+# 单测用的样例文档（体积偏大，本地自备，见 README「构建」一节）
+samples/
+
+# 工作区元数据与编辑器
+.zwork/
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

@@ -15,7 +15,7 @@ import java.util.zip.ZipFile
  */
 class OfficeTrimTest {
 
-    private val samples = File("../../samples")
+    private val samples = File("../samples")
     private val out = File("build/tmp/trim").apply { mkdirs() }
 
     @Test
