@@ -70,6 +70,15 @@ interface PageSource : Closeable {
         }
     }
 
+    /**
+     * 导出为「原文件」：只保留选中的页 / 表，其余整份搬运。
+     * 和 [exportPdf] 的区别是这条路**不渲染**——母版、动画、公式、批注全都还在，
+     * 拿到手就是一份能继续编辑的 pptx / xlsx。不支持的格式（PDF / 位图源）抛异常。
+     */
+    fun exportOriginal(selected: IntArray, out: OutputStream) {
+        throw PageSourceException("${unitName}不支持原样导出")
+    }
+
     companion object {
         private const val MAX_PDF_SIDE = 14000
     }

@@ -19,8 +19,11 @@ import com.google.android.material.tabs.TabLayout
 import com.mutools.filetools.databinding.ActivityMainBinding
 import com.mutools.filetools.ui.ExtractPage
 import com.mutools.filetools.ui.IcoPage
+import com.mutools.filetools.ui.ImageBatchPage
+import com.mutools.filetools.ui.PdfToolPage
 import com.mutools.filetools.ui.ToolDef
 import com.mutools.filetools.ui.ToolGridAdapter
+import com.mutools.filetools.ui.WordTocPage
 import com.mutools.filetools.util.Prefs
 
 /**
@@ -33,14 +36,30 @@ class MainActivity : AppCompatActivity(), Host {
     private lateinit var binding: ActivityMainBinding
     private var extractPage: ExtractPage? = null
     private var icoPage: IcoPage? = null
+    private var pdfToolPage: PdfToolPage? = null
+    private var wordTocPage: WordTocPage? = null
+    private var imageBatchPage: ImageBatchPage? = null
     private lateinit var toolAdapter: ToolGridAdapter
+
+    /** 工具 id → 子页根视图，切页时统一显示/隐藏（新增工具只要往这里登记）。 */
+    private val toolViews = HashMap<String, View>()
+    private var currentTool: String? = null
 
     private val tools: List<ToolDef> = listOf(
         ToolDef("extract", "页面提取", "文档处理", R.drawable.ic_tool_extract, R.color.tile_blue) {
             showTool("extract", "页面提取")
         },
+        ToolDef("pdf", "PDF 工具箱", "文档处理", R.drawable.ic_tool_pdf, R.color.tile_red) {
+            showTool("pdf", "PDF 工具箱")
+        },
+        ToolDef("word", "Word 加目录", "文档处理", R.drawable.ic_tool_toc, R.color.tile_green) {
+            showTool("word", "Word 加目录")
+        },
         ToolDef("ico", "图片转 ICO", "图片处理", R.drawable.ic_tool_ico, R.color.tile_orange) {
             showTool("ico", "图片转 ICO")
+        },
+        ToolDef("batch", "图片批量处理", "图片处理", R.drawable.ic_tool_batch, R.color.tile_purple) {
+            showTool("batch", "图片批量处理")
         },
     )
 
@@ -48,6 +67,16 @@ class MainActivity : AppCompatActivity(), Host {
 
     private val pdfPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (!uris.isNullOrEmpty()) extractPage?.onDocsAdded(uris)
+    }
+    private val pdfToolPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (!uris.isNullOrEmpty()) pdfToolPage?.onPdfsAdded(uris)
+    }
+    private val docxPicker =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            uri?.let { wordTocPage?.onDocPicked(it) }
+        }
+    private val imagesPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (!uris.isNullOrEmpty()) imageBatchPage?.onImagesAdded(uris)
     }
     private val imagePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { icoPage?.onImagePicked(it) }
@@ -86,6 +115,12 @@ class MainActivity : AppCompatActivity(), Host {
 
     override fun pickDocs() = pdfPicker.launch(com.mutools.filetools.core.PageSources.MIME_TYPES)
 
+    override fun pickPdfs() = pdfToolPicker.launch(arrayOf("application/pdf"))
+
+    override fun pickDocx() = docxPicker.launch(
+        arrayOf("application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    )
+
     /** 相册优先：DocumentsUI 在很多国产 ROM 上看不到相册图片。 */
     override fun pickImage() {
         galleryPicker.launch(Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI))
@@ -93,6 +128,8 @@ class MainActivity : AppCompatActivity(), Host {
 
     /** 文件选择器兜底（相册之外/其他应用的图片）。 */
     override fun pickImageFile() = imagePicker.launch(arrayOf("image/*"))
+
+    override fun pickImages() = imagesPicker.launch(arrayOf("image/*"))
 
     override fun pickTree() = treePicker.launch(null)
 
@@ -125,6 +162,16 @@ class MainActivity : AppCompatActivity(), Host {
 
         extractPage = ExtractPage(this, this, binding.toolContainer)
         icoPage = IcoPage(this, this, binding.toolContainer)
+        pdfToolPage = PdfToolPage(this, this, binding.toolContainer)
+        wordTocPage = WordTocPage(this, this, binding.toolContainer)
+        imageBatchPage = ImageBatchPage(this, this, binding.toolContainer)
+
+        extractPage?.let { toolViews["extract"] = it.binding.root }
+        icoPage?.let { toolViews["ico"] = it.binding.root }
+        pdfToolPage?.let { toolViews["pdf"] = it.binding.root }
+        wordTocPage?.let { toolViews["word"] = it.binding.root }
+        imageBatchPage?.let { toolViews["batch"] = it.binding.root }
+        toolViews.values.forEach { it.visibility = View.GONE }
 
         toolAdapter = ToolGridAdapter(tools) { def -> showTool(def.id, def.label) }
         binding.gridTools.layoutManager = GridLayoutManager(this, 4)
@@ -162,6 +209,9 @@ class MainActivity : AppCompatActivity(), Host {
         if (savedInstanceState != null) {
             extractPage?.restore(savedInstanceState)
             icoPage?.restore(savedInstanceState)
+            pdfToolPage?.restore(savedInstanceState)
+            wordTocPage?.restore(savedInstanceState)
+            imageBatchPage?.restore(savedInstanceState)
             if (savedInstanceState.getBoolean("tool_open")) {
                 val id = savedInstanceState.getString("tool_id") ?: "extract"
                 tools.firstOrNull { it.id == id }?.let { showTool(it.id, it.label) }
@@ -173,10 +223,13 @@ class MainActivity : AppCompatActivity(), Host {
         super.onSaveInstanceState(outState)
         extractPage?.save(outState)
         icoPage?.save(outState)
+        pdfToolPage?.save(outState)
+        wordTocPage?.save(outState)
+        imageBatchPage?.save(outState)
         val open = binding.toolLayer.visibility == View.VISIBLE
         outState.putBoolean("tool_open", open)
         if (open) {
-            outState.putString("tool_id", if (extractPage?.binding?.root?.visibility == View.VISIBLE) "extract" else "ico")
+            outState.putString("tool_id", currentTool ?: "extract")
             outState.putString("tool_title", binding.txtToolTitle.text.toString())
         }
     }
@@ -184,18 +237,25 @@ class MainActivity : AppCompatActivity(), Host {
     override fun onDestroy() {
         extractPage?.close()
         icoPage?.close()
+        pdfToolPage?.close()
+        wordTocPage?.close()
+        imageBatchPage?.close()
         super.onDestroy()
     }
 
     // ------------------------------------------------------------ 首页 ↔ 工具页
 
     private fun showTool(id: String, label: String) {
+        currentTool = id
         binding.homeScroll.visibility = View.GONE
         binding.tabs.visibility = View.GONE
         binding.toolLayer.visibility = View.VISIBLE
         binding.txtToolTitle.text = label
-        extractPage?.binding?.root?.visibility = if (id == "extract") View.VISIBLE else View.GONE
-        icoPage?.binding?.root?.visibility = if (id == "ico") View.VISIBLE else View.GONE
+        toolViews.forEach { (k, v) -> v.visibility = if (k == id) View.VISIBLE else View.GONE }
+        if (id == "pdf") pdfToolPage?.onTreeChanged()
+        if (id == "word") wordTocPage?.onTreeChanged()
+        if (id == "batch") imageBatchPage?.onTreeChanged()
+        if (id == "extract") extractPage?.onTreeChanged()
     }
 
     private fun showHome() {
@@ -243,8 +303,11 @@ class MainActivity : AppCompatActivity(), Host {
 /** 工具页需要的宿主能力（选择器/建文件），MainActivity 实现。 */
 interface Host {
     fun pickDocs()
+    fun pickPdfs()
+    fun pickDocx()
     fun pickImage()
     fun pickImageFile()
+    fun pickImages()
     fun pickTree()
     fun launchCreate(mime: String, suggestedName: String, onCreated: (Uri?) -> Unit)
 }

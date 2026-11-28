@@ -6,6 +6,8 @@
         <item>PNG 长图</item>
         <item>JPG 长图</item>
         <item>PDF 文档</item>
+        <item>PPTX 原文件</item>
+        <item>XLSX 原文件</item>
     </string-array>
     <string-array name="dpis">
         <item>100 DPI（屏幕）</item>
@@ -13,5 +15,49 @@
         <item>200 DPI（清晰）</item>
         <item>300 DPI（印刷）</item>
         <item>600 DPI（放大）</item>
+    </string-array>
+
+    <string-array name="pdf_ops">
+        <item>合并为一个 PDF</item>
+        <item>按页数拆分</item>
+        <item>旋转页面</item>
+        <item>解除密码</item>
+    </string-array>
+
+    <string-array name="pdf_rotate">
+        <item>顺时针 90°</item>
+        <item>180°</item>
+        <item>顺时针 270°</item>
+    </string-array>
+
+    <string-array name="wt_depths">
+        <item>1 级</item>
+        <item>1-2 级</item>
+        <item>1-3 级</item>
+        <item>1-4 级</item>
+    </string-array>
+
+    <string-array name="wt_level_choices">
+        <item>正文</item>
+        <item>1 级</item>
+        <item>2 级</item>
+        <item>3 级</item>
+        <item>4 级</item>
+    </string-array>
+
+    <string-array name="ib_formats">
+        <item>保持原格式</item>
+        <item>JPG</item>
+        <item>PNG</item>
+        <item>WEBP</item>
+    </string-array>
+
+    <string-array name="ib_sides">
+        <item>不限制（原尺寸）</item>
+        <item>2560 px</item>
+        <item>1920 px</item>
+        <item>1280 px</item>
+        <item>800 px</item>
+        <item>480 px</item>
     </string-array>
 </resources>

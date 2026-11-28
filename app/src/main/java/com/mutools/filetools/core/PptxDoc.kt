@@ -1382,6 +1382,10 @@ class PptxDoc(context: Context, uri: Uri) : PageSource {
         return out
     }
 
+    /** 原文件导出：整份复制后从 sldIdLst 摘掉未选中的页（母版 / 动画 / 备注都还在）。 */
+    override fun exportOriginal(selected: IntArray, out: java.io.OutputStream) =
+        OfficeTrim.savePptx(opc, selected, out)
+
     override fun close() {
         imgCache.evictAll()
         opc.close()

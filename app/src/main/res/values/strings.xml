@@ -15,12 +15,14 @@
     <string name="choose_dir">选择目录</string>
     <string name="not_chosen">未选择</string>
     <string name="start_export">开始导出</string>
+    <string name="share">分享</string>
+    <string name="share_failed">分享失败：没有可分享的文件</string>
     <string name="round_label">圆角</string>
     <string name="center_crop">居中裁剪</string>
     <string name="pick_image">选择图片…</string>
     <string name="export_ico">导出 ICO…</string>
     <string name="ico_hint">导出的 .ico 包含 256 / 128 / 64 / 48 / 32 / 24 / 16 七档尺寸，可直接用作 Windows 图标</string>
-    <string name="office_note">支持 PDF（按页）、PPTX（按幻灯片）、XLSX / XLS（按工作表）。PPT/Excel 由本机直接解析渲染，不需要装 Office；旧版 .ppt 请先另存为 .pptx。Word 的分页要靠排版引擎算，暂不支持。</string>
+    <string name="office_note">支持 PDF（按页）、PPTX（按幻灯片）、XLSX / XLS（按工作表）。PPT / Excel 由本机直接解析渲染，不需要装 Office；旧版 .ppt 请先另存为 .pptx。Word 的分页要靠排版引擎算，这里不做 —— 但首页的「Word 加目录」可以直接处理 .docx。导出格式里还能选「PPTX / XLSX 原文件」，只摘掉没选中的页 / 表，母版、动画、公式全都留着，拿到手能继续编辑。</string>
     <string name="empty_pdf_hint">点击「添加文件」选择 PDF / PPTX / XLSX / XLS，勾选需要的内容后开始导出</string>
     <string name="no_page">无页面</string>
     <string name="section_common">常用工具</string>
@@ -28,4 +30,61 @@
     <string name="theme_button_dark">☾ 深色</string>
     <string name="theme_button_light">☀ 浅色</string>
     <string name="theme_button_system">◐ 跟随</string>
+
+    <!-- PDF 工具箱 -->
+    <string name="tool_pdf">PDF 工具箱</string>
+    <string name="pdf_tool_hint">点「添加」选择 PDF，可以加多个。\n合并时按下面列表的顺序拼接</string>
+    <string name="pdf_operation">操作</string>
+    <string name="pdf_pages_per_file">每份页数</string>
+    <string name="pdf_angle">旋转角度</string>
+    <string name="pdf_password">密码</string>
+    <string name="pdf_password_hint">没有密码就留空</string>
+    <string name="pdf_run">开始处理</string>
+    <string name="pdf_tool_note">合并：输出一份，顺序就是列表顺序。拆分：按「每份页数」切块，文件名带页码范围。旋转：在当前角度上顺时针再转一次（转错可以反向转回来）。解除密码：另存一份不带保护的副本，原文件一个字节都不动。</string>
+    <string name="pdf_need_files">请先添加 PDF 文件</string>
+    <string name="pdf_need_dir">请先选择输出目录</string>
+    <string name="pdf_need_two">合并至少要两个文件</string>
+    <string name="pdf_bad_password">密码不对，或者这份 PDF 用了不支持的加密方式</string>
+    <string name="pdf_pages_unit">%d 页</string>
+
+    <!-- Word 加目录 -->
+    <string name="tool_word">Word 加目录</string>
+    <string name="wt_pick">选择 Word…</string>
+    <string name="wt_hint">选一份 .docx。识别到的标题会列在上面，点任意一行可以改它的级别</string>
+    <string name="wt_show_all">显示全部段落</string>
+    <string name="wt_tap_to_edit">点一行改级别</string>
+    <string name="wt_options">选项</string>
+    <string name="wt_depth">收录层级</string>
+    <string name="wt_with_title">加一行「目录」标题</string>
+    <string name="wt_page_break">目录单独起页</string>
+    <string name="wt_run">生成带目录的 Word</string>
+    <string name="wt_note">只写「大纲级别」这一个属性：字体、字号、颜色、缩进、行距一个都不改，屏幕上和原文档一模一样，只是 Word 的目录和导航窗格从此认得这些行。\n页码要等 WPS / Word 打开后右键「更新域」（或按 F9）才填上 —— 页码取决于排版，只有排版引擎才算得准。\n原文件一个字节都不动，输出是同目录下的「原名_带目录.docx」。</string>
+    <string name="wt_no_heading">一个标题都没识别到 —— 可以勾「显示全部段落」手动标</string>
+    <string name="wt_level_body">正文</string>
+    <string name="wt_level_n">%d 级</string>
+    <string name="wt_set_as">设为</string>
+    <string name="wt_summary">共 %1$d 段 · 标题 %2$d 个</string>
+    <string name="wt_summary_toc">共 %1$d 段 · 标题 %2$d 个 · 已有目录（就地更新）</string>
+    <string name="wt_need_file">请先选一份 .docx</string>
+    <string name="wt_need_dir">请先选择输出目录</string>
+    <string name="wt_done">已生成「%s」</string>
+    <string name="wt_failed">生成失败：%s</string>
+    <string name="wt_not_docx">只支持 .docx；.doc 请先用 Word/WPS 另存为 .docx</string>
+    <string name="wt_open_after">已生成。用 WPS/Word 打开后右键「更新域」即可看到目录</string>
+
+    <!-- 图片批量处理 -->
+    <string name="tool_batch">图片批量处理</string>
+    <string name="ib_add">添加图片</string>
+    <string name="ib_hint">点「添加图片」选一批照片，统一转格式 / 压体积 / 改尺寸</string>
+    <string name="ib_options">输出设置</string>
+    <string name="ib_max_side">最长边</string>
+    <string name="ib_quality">质量</string>
+    <string name="ib_run">开始处理</string>
+    <string name="ib_note">「压体积」走的是降采样 + 重编码：把长边缩到设定值再按质量重存，这是手机上唯一有效的压缩方式。PNG 是无损格式，质量滑杆对它无效。\n带透明通道的图转 JPG 会自动铺白底（否则透明区会变黑）；转 PNG / WEBP 则保留透明。\n原图一个字节不动，输出到选定目录。</string>
+    <string name="ib_need_files">请先添加图片</string>
+    <string name="ib_empty_hint">没有可处理的图片</string>
+    <string name="ib_dim">%1$d×%2$d · %3$s</string>
+    <string name="ib_summary">共 %1$d 张 · %2$s</string>
+    <string name="ib_saved">省了 %s</string>
+    <string name="ib_result">已处理 %1$d 张（失败 %2$d）· %3$s</string>
 </resources>

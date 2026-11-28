@@ -20,6 +20,7 @@ import com.mutools.filetools.core.Outputs
 import com.mutools.filetools.core.PageSource
 import com.mutools.filetools.core.PageSourceException
 import com.mutools.filetools.core.PageSources
+import com.mutools.filetools.core.Sharing
 import com.mutools.filetools.databinding.PageExtractBinding
 import com.mutools.filetools.util.Prefs
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +50,10 @@ class ExtractPage(
     private var cur = 0
     private var suppressAll = false
     private var exporting = false
+
+    /** 最近一次导出的产物，供「分享」按钮使用（导出线程写、UI 线程读，加锁）。 */
+    private val lastOutputs = ArrayList<Pair<Uri, String>>()
+    private var lastMime = "application/octet-stream"
 
     private val thumbExecutor = Executors.newSingleThreadExecutor()
     private val DPI_VALUES = intArrayOf(100, 150, 200, 300, 600)
@@ -111,7 +116,8 @@ class ExtractPage(
             .apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
         binding.spinFormat.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, pos: Int, id: Long) {
-                binding.rowDpi.visibility = if (pos == 4) View.GONE else View.VISIBLE
+                // PDF（4）与原文件（5/6）都不经过光栅化，清晰度这一行没意义
+                binding.rowDpi.visibility = if (pos >= 4) View.GONE else View.VISIBLE
             }
 
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
@@ -135,6 +141,11 @@ class ExtractPage(
         binding.gridPages.adapter = gridAdapter
 
         binding.btnExport.setOnClickListener { startExport() }
+        binding.btnShare.setOnClickListener {
+            val items = synchronized(lastOutputs) { lastOutputs.toList() }
+            val mime = synchronized(lastOutputs) { lastMime }
+            if (!Sharing.share(activity, items, mime)) toast(getString(com.mutools.filetools.R.string.share_failed))
+        }
         onTreeChanged()
         refreshFileSpinner()
     }
@@ -277,10 +288,23 @@ class ExtractPage(
 
     private fun beginJob() {
         exporting = true
+        synchronized(lastOutputs) {
+            lastOutputs.clear()
+            lastMime = "application/octet-stream"
+        }
         activity.runOnUiThread {
             binding.btnExport.isEnabled = false
+            binding.btnShare.visibility = View.GONE
             binding.progressExport.visibility = View.VISIBLE
             binding.txtStatus.text = "准备导出…"
+        }
+    }
+
+    /** 记下一份产物，导出结束后「分享」按钮才有的可发。 */
+    private fun remember(uri: Uri, name: String, mime: String) {
+        synchronized(lastOutputs) {
+            lastOutputs += uri to name
+            lastMime = mime
         }
     }
 
@@ -298,6 +322,8 @@ class ExtractPage(
             binding.progressExport.visibility = View.GONE
             binding.txtStatus.text = msg
             binding.btnExport.isEnabled = true
+            val produced = synchronized(lastOutputs) { lastOutputs.size }
+            binding.btnShare.visibility = if (produced > 0) View.VISIBLE else View.GONE
             Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
         }
     }
@@ -342,10 +368,12 @@ class ExtractPage(
                                 progress(done, total, "导出 ${en.name} · ${en.doc.label(p)}")
                                 val bmp = try { en.doc.renderPageDpi(p, dpi) } catch (_: Throwable) { null }
                                 if (bmp != null) {
-                                    val target = Outputs.uniqueIn(
-                                        tree, "${prefix}${stem}_${en.doc.fileLabel(p)}${suffix}.$ext"
-                                    )
-                                    if (target != null && Outputs.writeBitmap(activity, target.uri, bmp, png)) files++
+                                    val fname = "${prefix}${stem}_${en.doc.fileLabel(p)}${suffix}.$ext"
+                                    val target = Outputs.uniqueIn(tree, fname)
+                                    if (target != null && Outputs.writeBitmap(activity, target.uri, bmp, png)) {
+                                        files++
+                                        remember(target.uri, target.name ?: fname, Outputs.mimeOf(fname))
+                                    }
                                     bmp.recycle()
                                 }
                                 done++
@@ -366,54 +394,95 @@ class ExtractPage(
                     val suggested = "${prefix}${Outputs.stem(Outputs.clean(en.name))}_长图${suffix}.$ext"
                     host.launchCreate(Outputs.mimeOf(suggested), suggested) { uri ->
                         if (uri == null) return@launchCreate
-                        exportLongImage(listOf(en to uri), png, dpi)
+                        exportLongImage(listOf(Triple(en, uri, suggested)), png, dpi)
                     }
                 } else if (tree == null) {
                     toast("多个文件需要先选择输出目录")
                 } else {
                     val pairs = selEntries.mapNotNull { en ->
                         val stem = Outputs.stem(Outputs.clean(en.name))
-                        val target = Outputs.uniqueIn(tree, "${prefix}${stem}_长图${suffix}.$ext")
-                        if (target == null) null else en to target.uri
+                        val fname = "${prefix}${stem}_长图${suffix}.$ext"
+                        val target = Outputs.uniqueIn(tree, fname) ?: return@mapNotNull null
+                        Triple(en, target.uri, target.name ?: fname)
                     }
                     exportLongImage(pairs, png, dpi)
                 }
             }
 
-            else -> {
+            4 -> {
                 if (tree == null && selEntries.size == 1) {
                     val en = selEntries[0]
                     val suggested = "${prefix}${Outputs.stem(Outputs.clean(en.name))}_提取${suffix}.pdf"
                     host.launchCreate("application/pdf", suggested) { uri ->
                         if (uri == null) return@launchCreate
-                        exportPdf(listOf(en to uri), dpi)
+                        exportPdf(listOf(Triple(en, uri, suggested)), dpi)
                     }
                 } else if (tree == null) {
                     toast("多个文件需要先选择输出目录")
                 } else {
                     val pairs = selEntries.mapNotNull { en ->
                         val stem = Outputs.stem(Outputs.clean(en.name))
-                        val target = Outputs.uniqueIn(tree, "${prefix}${stem}_提取${suffix}.pdf")
-                        if (target == null) null else en to target.uri
+                        val fname = "${prefix}${stem}_提取${suffix}.pdf"
+                        val target = Outputs.uniqueIn(tree, fname) ?: return@mapNotNull null
+                        Triple(en, target.uri, target.name ?: fname)
                     }
                     exportPdf(pairs, dpi)
                 }
             }
+
+            // 5 / 6：不渲染，整份复制后把没选中的页（表）摘掉，得到能继续编辑的原文件
+            5, 6 -> {
+                val want = if (fmt == 5) "pptx" else "xlsx"
+                val usable = selEntries.filter { PageSources.extOf(it.name) == want }
+                if (usable.isEmpty()) {
+                    toast("当前文件里没有 .$want —— 原文件导出只对 .$want 有效，图片/PDF 请换回上面的格式")
+                    return
+                }
+                if (usable.size < selEntries.size) {
+                    toast("已跳过 ${selEntries.size - usable.size} 个非 .$want 文件")
+                }
+                val mime = Outputs.mimeOf("a.$want")
+                val total = usable.sumOf { it.selected.count { b -> b } }
+                if (tree == null) {
+                    if (usable.size == 1) {
+                        val en = usable[0]
+                        val suggested = "${prefix}${Outputs.stem(Outputs.clean(en.name))}_提取${suffix}.$want"
+                        host.launchCreate(mime, suggested) { uri ->
+                            if (uri == null) return@launchCreate
+                            exportOriginal(listOf(Triple(en, uri, suggested)), total, mime)
+                        }
+                    } else {
+                        toast("多个文件需要先选择输出目录")
+                    }
+                    return
+                }
+                val pairs = usable.mapNotNull { en ->
+                    val stem = Outputs.stem(Outputs.clean(en.name))
+                    val fname = "${prefix}${stem}_提取${suffix}.$want"
+                    val target = Outputs.uniqueIn(tree, fname) ?: return@mapNotNull null
+                    Triple(en, target.uri, target.name ?: fname)
+                }
+                exportOriginal(pairs, total, mime)
+            }
+
+            else -> {}
         }
     }
 
-    private fun exportLongImage(pairs: List<Pair<Entry, Uri>>, png: Boolean, dpi: Int) {
+    private fun exportLongImage(pairs: List<Triple<Entry, Uri, String>>, png: Boolean, dpi: Int) {
         if (pairs.isEmpty()) {
             toast("没有可导出的内容")
             return
         }
-        val total = pairs.sumOf { (en, _) -> en.selected.count { b -> b } }
+        val ext = if (png) "png" else "jpg"
+        val mime = Outputs.mimeOf("a.$ext")
+        val total = pairs.sumOf { (en, _, _) -> en.selected.count { b -> b } }
         beginJob()
         activity.lifecycleScope.launch(Dispatchers.IO) {
             var files = 0
             var done = 0
             try {
-                for ((en, uri) in pairs) {
+                for ((en, uri, fname) in pairs) {
                     val pages = ArrayList<Bitmap>()
                     for (p in 0 until en.doc.pageCount) {
                         if (!en.selected[p]) continue
@@ -427,7 +496,10 @@ class ExtractPage(
                     if (pages.isNotEmpty()) {
                         progress(done, total, "拼接 ${en.name} 长图")
                         val long = ImageOps.stitch(pages)
-                        if (Outputs.writeBitmap(activity, uri, long, png)) files++
+                        if (Outputs.writeBitmap(activity, uri, long, png)) {
+                            files++
+                            remember(uri, fname, mime)
+                        }
                         long.recycle()
                         pages.forEach { it.recycle() }
                     }
@@ -439,18 +511,18 @@ class ExtractPage(
         }
     }
 
-    private fun exportPdf(pairs: List<Pair<Entry, Uri>>, dpi: Int) {
+    private fun exportPdf(pairs: List<Triple<Entry, Uri, String>>, dpi: Int) {
         if (pairs.isEmpty()) {
             toast("没有可导出的内容")
             return
         }
-        val total = pairs.sumOf { (en, _) -> en.selected.count { b -> b } }
+        val total = pairs.sumOf { (en, _, _) -> en.selected.count { b -> b } }
         beginJob()
         activity.lifecycleScope.launch(Dispatchers.IO) {
             var files = 0
             var done = 0
             try {
-                for ((en, uri) in pairs) {
+                for ((en, uri, fname) in pairs) {
                     progress(done, total, "提取 ${en.name}")
                     val bytes = ByteArrayOutputStream()
                     try {
@@ -458,12 +530,50 @@ class ExtractPage(
                         en.doc.exportPdf(sel, dpi, bytes)
                         Outputs.writeBytes(activity, uri, bytes.toByteArray())
                         files++
+                        remember(uri, fname, "application/pdf")
                     } catch (_: Exception) {
                     }
                     done += en.selected.count { b -> b }
                     progress(done, total, "写出 ${en.name}")
                 }
                 finishJob("已导出 $files 个文件")
+            } catch (e: Exception) {
+                finishJob("导出失败：${e.message}")
+            }
+        }
+    }
+
+    /**
+     * 原文件导出（pptx / xlsx）：整份复制后摘掉没选中的页 / 表。
+     * 直接用流写，不经过 ByteArrayOutputStream —— 一份几十页的 pptx 动辄几十 MB，
+     * 先攒成 byte[] 在手机上很容易 OOM。
+     */
+    private fun exportOriginal(pairs: List<Triple<Entry, Uri, String>>, total: Int, mime: String) {
+        if (pairs.isEmpty()) {
+            toast("没有可导出的内容")
+            return
+        }
+        beginJob()
+        activity.lifecycleScope.launch(Dispatchers.IO) {
+            var files = 0
+            var done = 0
+            try {
+                for ((en, uri, fname) in pairs) {
+                    progress(done, total, "整理 ${en.name}")
+                    try {
+                        val sel = IntArray(en.selected.size) { it }.filter { en.selected[it] }.toIntArray()
+                        val out = activity.contentResolver.openOutputStream(uri, "wt")
+                            ?: throw IllegalStateException("无法写入目标文件")
+                        out.use { en.doc.exportOriginal(sel, it) }
+                        files++
+                        remember(uri, fname, mime)
+                    } catch (e: Exception) {
+                        android.util.Log.w("ExtractPage", "原文件导出失败：${en.name}", e)
+                        activity.runOnUiThread { toast("${en.name}：${e.message ?: "导出失败"}") }
+                    }
+                    done += en.selected.count { b -> b }
+                }
+                finishJob(if (files > 0) "已导出 $files 个原文件" else "没有导出成功任何文件")
             } catch (e: Exception) {
                 finishJob("导出失败：${e.message}")
             }

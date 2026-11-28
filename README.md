@@ -3,9 +3,11 @@
 桌面版 [MuFileTools](../README.md) 的 Android 适配版：工具箱风格首页（分类标签 +
 工具图标网格，点卡片进入工具子页），界面沿用同一套浅/深色配色与中文文案。
 
+现有 **五个工具**：页面提取 / PDF 工具箱 / Word 加目录 / 图片转 ICO / 图片批量处理。
+
 - **应用名**：小睦文件转换器
 - **包名**：`com.mutools.filetools`
-- **版本**：1.3.0（versionCode 7）
+- **版本**：1.4.0（versionCode 8）
 - **系统要求**：Android 8.0（API 26）及以上
 - **离线应用**：不申请任何权限、不联网，文件进出全部走系统选择器（SAF / 相册）
 - **界面适配**：已处理 Android 15 强制 edge-to-edge（标题栏不顶状态栏、键盘不遮输入框）
@@ -14,11 +16,26 @@
 
 ## 安装
 
-1. 把 `dist_android/MuFileTools-v1.3.0-android.apk` 传到手机（微信/QQ/数据线均可）；
+1. 把 `dist_android/MuFileTools-v1.4.0-android.apk` 传到手机（微信/QQ/数据线均可）；
 2. 点开安装。系统可能提示「未知来源应用」，允许一次即可；
 3. 打开后：首页用分类标签筛选工具，点卡片进入工具子页，左上角「←」或系统返回键回首页；
    右上角按钮循环切换 **跟随系统 → 浅色 → 深色** 外观。
 
+> **v1.4.0 新增三件工具，并把「页面提取」补齐到能出原文件。**
+>
+> - **PDF 工具箱**：合并（多份按列表顺序拼一份）、按页数拆分（`sample_1-2.pdf` 这种带页码
+>   范围的名字）、旋转（顺时针 90 / 180 / 270，叠在当前角度上）、解除密码。
+>   全部是 pdfbox 的结构级操作 —— 不解码、不重绘，所以又快又不掉画质。
+> - **Word 加目录**：桌面版工具三的移植。解 `.docx` 读 `document.xml`，按编号规律
+>   （`第X章` / `一、` / `1.1`）+ 字形特征（比正文大、加粗、居中）预判标题，跳过封面，
+>   点任意一行可以改级别，然后**只写一个 `<w:outlineLvl>`**（字体字号颜色全不碰）并插入
+>   TOC 域。页码交给 WPS / Word 打开后「更新域」—— 页码取决于排版，只有排版引擎算得准。
+> - **图片批量处理**：一批照片统一转格式（JPG / PNG / WEBP）、压体积（最长边 + 质量）、
+>   改尺寸。带透明通道的图转 JPG 会自动铺白底。
+> - **页面提取**的导出格式多了 **PPTX 原文件 / XLSX 原文件**：整份复制后只摘掉没选中的
+>   页 / 表，母版、动画、公式、样式全都还在，拿到手能继续编辑。
+> - 导出完成后多一个 **「分享」** 按钮，直接发微信 / QQ，不用再去文件夹里翻。
+>
 > **v1.3.0 新增：旧版 `.xls`（Excel 97-2003）直接提取。** 此前遇到 `.xls` 只弹一句
 > 「请先另存为 .xlsx」—— 现在不用了。`.xls` 是 OLE2 复合文档里的一条 BIFF8 记录流，
 > 应用自己解：复合文档（FAT 链 / 迷你流 / 目录）、BIFF8 记录（共享字符串含 CONTINUE 分片、
@@ -131,6 +148,45 @@ PDF 与 PPTX / XLSX / XLS 走同一个 `PageSource` 接口（`pageCount` / `labe
 `exportPdf()`），界面层不感知格式；新增一种输入只要实现这个接口并在
 `PageSources.open()` 里登记一行。
 
+### PDF 工具箱
+
+四件日常操作，全部落在 pdfbox 的结构层，不解码、不重绘：
+
+| 操作 | 做法 |
+| --- | --- |
+| 合并 | `PDFMergerUtility`。每份先落到 cacheDir 临时文件再 `addSource(File)` —— `addSource(InputStream)` 会把整份读进内存，几份几十 MB 叠起来容易 OOM |
+| 按页数拆分 | `Splitter().setSplitAtPage(n)`，输出名带页码范围（`sample_1-2.pdf`），写完立刻关掉那一份 |
+| 旋转 | 逐页 `rotation += 角度`（叠在当前角度上，转错可以反向转回来） |
+| 解除密码 | `PDDocument.load(ins, password)` + `isAllSecurityToBeRemoved = true`，原文件不动 |
+
+### Word 加目录
+
+桌面版工具三的移植，规则一一对应（见 `core/outline.py`）。桌面版最后一步借 Word 算页码，
+安卓没有 Word，所以**只写 TOC 域，页码交给用户在 WPS / Word 里「更新域」**。
+
+- **读**：不用 `XmlPullParser`，自己扫标签拿到每个 `<w:p>` 的字符区间 —— 因为这活儿是
+  「读偏移 + 就地改字符串」，解析器只能读；顺带让这套逻辑能在纯 JVM 单测里跑
+  （android.jar 里的解析器是空壳，用了就跑不起来）。
+- **猜**：编号规律（`第X章` / `一、` / `（四）` / `1.1.1`）+ 字形特征（比正文大、加粗、居中）。
+  编号体系的层级**按文档里实际出现的排**，不是硬编码 —— 有「第一章」的文档里 `一、` 是二级，
+  没有章的就是一级。
+- **封面**：第一个编号标题之前的一律不猜。封面大标题是 28pt 居中，字形和章标题没区别，
+  只有「后面开始出现编号」才是正文的可靠信号；文档一个编号都没有时，退回
+  「开头出现 ≥2 条『课程名称：』『学 院：』字段行」的判据。
+- **写**：只写 `<w:outlineLvl>`（`val` 0..3 对应 1..4 级），位置按 CT_PPrBase 的固定顺序
+  排在 `rPr` / `sectPr` 之前。字体、字号、颜色、缩进、行距一个都不碰。
+- **已插过目录**：只改 `instrText` 里的收录层级，并给 `fldChar begin` 打 `w:dirty="true"`，
+  位置一个字符不动，不会插出第二份。
+
+### 图片批量处理
+
+- **格式**：保持原格式 / JPG / PNG / WEBP。GIF、BMP、HEIC 这类只能解码的，统一转 JPG。
+- **压体积**：降采样 + 重编码。先按目标最长边解码（`inSampleSize` 只做 2 的幂粗降），
+  再补一次精确缩放 —— 这是手机上唯一有效的压缩方式。
+- **透明**：转 JPG 时铺白底（否则透明区变黑）；转 PNG / WEBP 保留透明。
+  已知无透明通道的源（jpg / heic）跳过铺底，省一次全图拷贝。
+- **统计**：跑完报「已处理 N 张（失败 M）· 省了 XX MB」，输出目录里就是成品。
+
 ### 图片转 ICO
 
 与桌面版 core/iconizer.py 逐条对应：
@@ -147,18 +203,22 @@ PDF 与 PPTX / XLSX / XLS 走同一个 `PageSource` 接口（`pageCount` / `labe
 
 ### 暂不支持（与桌面版的差异）
 
-**Word 提取**：桌面版靠 Windows 的 Microsoft Office COM 引擎分页，Android 没有这个引擎；
+**Word 提取（按页拆）**：桌面版靠 Windows 的 Microsoft Office COM 引擎分页，Android 没有这个引擎；
 PPT / Excel 之所以能补上，是因为它们**天生就是固定版式或方格**（幻灯片有画布尺寸、
 工作表有行列坐标），照坐标画就行，不需要排版引擎。Word 是**流式排版**——一页能装多少字
 取决于字体、行高、段距、避头尾、表格跨页规则，等于要在手机上重写一个排版引擎，
 所以本版明确不做。要做的话可行路线是引入 LibreOffice 内核，代价是安装包从 3MB 涨到 100MB+。
+
+不过 Word 的另一半现在有了：**「Word 加目录」只改 XML 不排版**，所以能在手机上跑通
+（见上）。分页做不了 ≠ Word 什么都做不了。
 
 **旧版 `.ppt`**（PowerPoint 97-2003）：`.xls` 已经支持了（见上），`.ppt` 还是不行。
 `.ppt` 的形状是 ESCHER / OfficeArt 记录树（`OfficeArtSpContainer` 套 `OfficeArtClientTextbox`，
 文字的样式还得回 `PP9Doc` 里的 `TxMasterStyleAtom` 查），代码量比 `.xls` 大一倍以上，
 而且还原度天然不如 `.pptx`（复杂版式容易走样）。选到 `.ppt` 会提示「请先另存为 .pptx」。
 
-其它差异：无拖放（移动端用文件选择器）、无 DOCX / PPTX / XLSX 导出（只导出图片与 PDF）、
+其它差异：无拖放（移动端用文件选择器）、导出只走图片 / PDF / PPTX / XLSX / DOCX 这几种
+（DOCX 只有「Word 加目录」产出，不做任意文档的 DOCX 导出）、
 深浅色记忆在应用内（跟随系统时随系统自动切换）。
 
 ## 构建
@@ -215,16 +275,24 @@ android/
         XlsDoc.kt                 XLS（BIFF8）解析：记录扫描、SST/CONTINUE、XF/FONT、公式字节码求值
         Cfb.kt                    OLE2 复合文档读取器（FAT 链 / 迷你流 / 目录）
         SheetTable.kt             表格模型与绘制层（XLSX 与 XLS 共用）、数字与日期格式
+        OfficeTrim.kt             原文件导出：整包重写，摘掉未选中的幻灯片 / 工作表
+        DocxToc.kt                Word 加目录：扫段落、预判级别、写 outlineLvl 与 TOC 域
+        PdfOps.kt                 PDF 合并 / 拆分 / 旋转 / 解除密码
+        ImageBatch.kt             图片批量：格式转换、降采样压体积、改尺寸
+        Sharing.kt                导出结果的分享通道（FileProvider + cache 副本）
         IcoCore.kt                ICO 位图算法（对应 iconizer.py）
         IcoEncoder.kt             ICO 字节流打包（纯 JVM，可单测）
         ImageOps.kt               EXIF 纠偏解码 + 长图拼接
         Outputs.kt                SAF 写文件、文件名清洗与去重
       ui/
-        ExtractPage.kt            页面提取工具页（四种输入共用）
+        ExtractPage.kt            页面提取工具页（四种输入共用，支持导出原文件与分享）
+        PdfToolPage.kt            PDF 工具箱工具页
+        WordTocPage.kt            Word 加目录工具页（标题列表可点改级别）
+        ImageBatchPage.kt         图片批量处理工具页
         IcoPage.kt                图片转 ICO 工具页
         PageAdapter.kt            缩略图网格（懒渲染 + LRU 缓存）
       util/Prefs.kt               主题偏好、输出目录记忆
-    src/test/                     IcoEncoderTest（ICO 结构字节级校验）
+    src/test/                     ICO 结构、原文件导出结构、docx 目录插入（纯 JVM，11 个用例）
   app/src/main/res/               同桌面版 token 的浅/深色配色、布局、自适应图标
 ```
 

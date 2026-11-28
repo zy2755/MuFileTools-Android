@@ -20,6 +20,9 @@ object Outputs {
         "jpg", "jpeg" -> "image/jpeg"
         "pdf" -> "application/pdf"
         "ico" -> "image/x-icon"
+        "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         else -> "application/octet-stream"
     }
 

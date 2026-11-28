@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FileProvider 的可分享目录：只开放 cache/share，导出结果在这里做分享副本 -->
+<paths>
+    <cache-path name="share" path="share/" />
+</paths>

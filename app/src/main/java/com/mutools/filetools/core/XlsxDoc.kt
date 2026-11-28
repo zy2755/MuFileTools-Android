@@ -462,6 +462,10 @@ class XlsxDoc(context: Context, uri: Uri) : PageSource {
         painter.renderDpi(modelOf(index), dpi)
     }
 
+    /** 原文件导出：整份复制后从 sheets 列表摘掉未选中的表（样式 / 公式 / 列宽都还在）。 */
+    override fun exportOriginal(selected: IntArray, out: java.io.OutputStream) =
+        OfficeTrim.saveXlsx(opc, selected, out)
+
     override fun close() {
         opc.close()
     }

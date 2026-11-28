@@ -7,8 +7,10 @@ import org.xmlpull.v1.XmlPullParserFactory
 import java.io.Closeable
 import java.io.File
 import java.io.InputStream
+import java.io.OutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 
 /**
  * OPC（Open Packaging Conventions）容器：docx / pptx / xlsx 共用的外壳。
@@ -22,7 +24,7 @@ import java.util.zip.ZipFile
  * SAF 只给 InputStream，而 zip 需要随机读（切页、反复取图片），
  * 所以先整份复制到 cacheDir 再 `ZipFile` 打开；close() 时删掉副本。
  */
-class Opc private constructor(private val tmp: File) : Closeable {
+class Opc private constructor(private val tmp: File, private val owns: Boolean = true) : Closeable {
 
     private val zip = ZipFile(tmp)
     private val relsCache = HashMap<String, Map<String, Rel>>()
@@ -99,6 +101,49 @@ class Opc private constructor(private val tmp: File) : Closeable {
         return if (r.external) null else r.target
     }
 
+    // ---------------------------------------------------------------- 写回
+
+    /** 所有 part 名（不含目录项），用于「原样搬运 + 局部改动」的整包重写。 */
+    fun parts(): List<String> =
+        zip.entries().asSequence().filter { !it.isDirectory }.map { it.name }.toList()
+
+    /**
+     * 整包重写成新 zip：`drop` 命中的 part 丢弃，`replace` 里的 part 换新内容，其余原样搬运。
+     *
+     * 两个坑：
+     *  1. **条目顺序要沿用原包**。[Content_Types].xml 正常排在第一位，WPS / Office
+     *     对此很敏感，重排后偶发「文件已损坏」——所以这里是照原顺序流式拷贝，而不是新建。
+     *  2. **不要 close ZipOutputStream 之外的流**：finish() 之后由调用方关 out。
+     */
+    fun repack(
+        out: OutputStream,
+        drop: (String) -> Boolean = { false },
+        replace: Map<String, ByteArray> = emptyMap(),
+    ) {
+        val zos = ZipOutputStream(out)
+        val written = HashSet<String>()
+        for (e in zip.entries()) {
+            if (e.isDirectory || drop(e.name)) continue
+            val ne = ZipEntry(e.name)
+            ne.time = e.time
+            zos.putNextEntry(ne)
+            val data = replace[e.name]
+            if (data != null) zos.write(data) else zip.getInputStream(e).use { it.copyTo(zos, 32 * 1024) }
+            zos.closeEntry()
+            written += e.name
+        }
+        // 新增的 part（docx 加目录时可能会建，目前只用于「替换」，留着以防以后要加）
+        for ((name, data) in replace) {
+            if (name in written || drop(name)) continue
+            val ne = ZipEntry(name)
+            ne.time = System.currentTimeMillis()
+            zos.putNextEntry(ne)
+            zos.write(data)
+            zos.closeEntry()
+        }
+        zos.finish()
+    }
+
     /** 按关系类型找第一个目标（一个 part 可能有多个同类型关系）。 */
     fun firstByType(part: String, typeSuffix: String): String? =
         rels(part).values.firstOrNull { it.type.endsWith(typeSuffix) && !it.external }?.target
@@ -121,7 +166,7 @@ class Opc private constructor(private val tmp: File) : Closeable {
 
     override fun close() {
         runCatching { zip.close() }
-        runCatching { tmp.delete() }
+        if (owns) runCatching { tmp.delete() }
     }
 
     companion object {
@@ -133,6 +178,12 @@ class Opc private constructor(private val tmp: File) : Closeable {
             input.use { src -> tmp.outputStream().use { src.copyTo(it, 64 * 1024) } }
             return Opc(tmp)
         }
+
+        /**
+         * 直接从磁盘文件打开（不复制、不删）。给单元测试和「同一份文件反复处理」用：
+         * 传进来的是调用方自己的文件，close() 时**不会**删掉它。
+         */
+        fun fromFile(file: File): Opc = Opc(file, owns = false)
     }
 }
 
