@@ -239,8 +239,17 @@ gradle testDebugUnitTest        # 纯 JVM 单测，11 个用例，无需设备
 
 `local.properties` 里 `sdk.dir` 指向 Android SDK，按需修改（模板见下节「签名」，同一个文件）。
 
-本项目未带 gradle wrapper jar，可直接用本机 Gradle 8.9，或在 Android Studio 里
+本项目未带 gradle wrapper jar，直接用本机 Gradle，或在 Android Studio 里
 打开**仓库根目录**让它自动配好。
+
+> **版本搭配别踩坑**：AGP 8.7.3 需要 **JDK 17**（更高版本跑不起来，报错还只显示一个版本号，
+> 看不出原因）+ **Gradle 8.9 ~ 8.13**。本机实测 `Gradle 8.13 + JDK 17` 正常，
+> `Gradle 8.9 + JDK 25` 会直接失败。Android Studio 自带的 jbr 如果已经升到 JDK 25，
+> 记得单独指一个 JDK 17：
+>
+> ```bash
+> JAVA_HOME="E:/Microsoft Build of openJDK" gradle testDebugUnitTest
+> ```
 
 ### 单测用的样例文档
 
