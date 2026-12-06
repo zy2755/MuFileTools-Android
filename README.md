@@ -5,6 +5,8 @@
 
 现有 **六个工具**：页面提取 / PDF 工具箱 / Word 加目录 / 表格转换 / 图片转 ICO / 图片批量处理。
 
+最新安装包：[Releases · v1.5.0](https://github.com/zy2755/MuFileTools-Android/releases/latest)
+
 > 本仓库**只放安卓端**（Kotlin + Gradle，仓库根就是 Gradle 根）。
 > 桌面版（Python + PyQt，带 exe 打包脚本）在 [zy2755/MuFileTools](https://github.com/zy2755/MuFileTools)。
 > 两边功能对照着看，同名工具的算法思路是互相对齐的。
@@ -20,9 +22,9 @@
 
 ## 安装
 
-1. 把打好的 `dist_android/MuFileTools-v1.5.0-android.apk` 传到手机（微信/QQ/数据线均可）；
-   —— 包不在仓库里（`.gitignore` 排除了 `dist_android/`），拿到包的办法是自己打一次，
-   见下面「构建」一节；
+1. 到 [Releases](https://github.com/zy2755/MuFileTools-Android/releases/latest) 下载
+   `MuFileTools-v1.5.0-android.apk`，传到手机（微信/QQ/数据线均可）；
+   —— 包本身不进仓库（`.gitignore` 排除了 `dist_android/`），想自己打一份见下面「构建」一节；
 2. 点开安装。系统可能提示「未知来源应用」，允许一次即可；
 3. 打开后：首页用分类标签筛选工具，点卡片进入工具子页，左上角「←」或系统返回键回首页；
    右上角按钮循环切换 **跟随系统 → 浅色 → 深色** 外观。
