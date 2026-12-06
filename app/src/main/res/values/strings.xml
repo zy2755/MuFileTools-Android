@@ -87,4 +87,45 @@
     <string name="ib_summary">共 %1$d 张 · %2$s</string>
     <string name="ib_saved">省了 %s</string>
     <string name="ib_result">已处理 %1$d 张（失败 %2$d）· %3$s</string>
+
+    <!-- 表格转换（CSV / TSV → XLSX） -->
+    <string name="tool_sheet">表格转换</string>
+    <string name="sc_pick">添加 CSV…</string>
+    <string name="sc_hint">点「添加 CSV」选文件（可以多选）。先看一眼预览，确认编码和分隔符没读错，再开始转换</string>
+    <string name="sc_options">转换选项</string>
+    <string name="sc_dir_empty">方向：CSV → XLSX　·　按文件后缀判断，只转文本表格</string>
+    <string name="sc_dir_one">方向：CSV → XLSX　·　共 %1$d 个文件</string>
+    <string name="sc_enc">编码</string>
+    <string name="sc_delim">分隔符</string>
+    <string name="sc_header">首行作为表头（加粗 + 筛选 + 冻结首行）</string>
+    <string name="sc_infer">智能识别数字与日期（前导零、16 位以上长数字保留为文本）</string>
+    <string name="sc_run">转换为 Excel</string>
+    <string name="sc_run_many">转换 %1$d 个文件</string>
+    <string name="sc_cancel">取消</string>
+    <string name="sc_cancelling">正在取消…</string>
+    <string name="sc_need_files">请先添加 CSV / TSV 文件</string>
+    <string name="sc_need_dir_many">多个文件一起转要先选输出目录；只转一个可以直接「另存为」</string>
+    <string name="sc_done_one">已生成「%1$s」</string>
+    <string name="sc_failed">转换失败：%1$s</string>
+    <string name="sc_done_many">已转换 %1$d 个（失败 %2$d 个）</string>
+    <string name="sc_cancelled">已取消，没留下未完成的文件</string>
+    <string name="sc_summary_files">共 %1$d 个文件</string>
+    <string name="sc_current">当前「%1$s」</string>
+    <string name="sc_meta">%1$s · %2$s · 预览 %3$d 行</string>
+    <string name="sc_meta_truncated">%1$s · %2$s · 预览 %3$d 行（还有更多）</string>
+    <string name="sc_preview_more">只预览前 %1$d 行、前 %2$d 列，转换时会写入全部内容</string>
+    <string name="sc_progress_rows">正在转换「%1$s」· 已读 %2$s 行</string>
+    <string name="sc_progress_files">第 %1$d / %2$d 个「%3$s」· 已读 %4$s 行</string>
+    <string name="sc_reading">正在读取「%1$s」…</string>
+    <string name="sc_loading">读取中…</string>
+    <string name="sc_bad_ext">%1$s 不是文本表格，只认 .csv / .tsv / .txt</string>
+    <string name="sc_open_failed">打不开「%1$s」：%2$s</string>
+    <string name="sc_removed">已移除「%1$s」</string>
+    <string name="sc_remove_one">移除「%1$s」</string>
+    <string name="sc_report_title">转换结果</string>
+    <string name="sc_report_ok">✔ %1$s\n%2$s</string>
+    <string name="sc_report_warn">　⚠ %1$s</string>
+    <string name="sc_report_skip">✘ %1$s\n　%2$s</string>
+    <string name="sc_save_as_cancel">没有选择保存位置，已取消</string>
+    <string name="sc_note">转出来的是真正的 .xlsx：数字和日期都是数值，能排序、能求和，不是「看起来像数字的文本」。\n编码按 BOM → UTF-8 → GBK 自动判断，Windows 上 Excel 另存的 CSV 基本都能直接读。分隔符是拿四种候选真切一遍、挑「每行列数最整齐」的那个，备注里带逗号也骗不过它。\n前缀零、16 位以上长数字、+86 开头的电话一律保留成文本 —— 猜错一个，那列就再也排不了序，而且你从结果里看不出来。\n原文件一个字节都不动。重名会自动加 (1)(2)，不覆盖已有文件。</string>
 </resources>

@@ -8,6 +8,9 @@ import androidx.documentfile.provider.DocumentFile
 /** SAF 输出辅助：文件名清洗、去重命名、写文件。 */
 object Outputs {
 
+    /** xlsx 的 MIME。这串写错一个字符，系统就会按 octet-stream 建文件，WPS 打开时一脸问号。 */
+    const val MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
     private val BAD = Regex("[\\\\/:*?\"<>|\\r\\n\\t]+")
 
     /** 文件名里的非法字符替换为下划线（对应桌面版 exporter._clean）。 */
@@ -21,7 +24,7 @@ object Outputs {
         "pdf" -> "application/pdf"
         "ico" -> "image/x-icon"
         "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-        "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        "xlsx" -> MIME_XLSX
         "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         else -> "application/octet-stream"
     }

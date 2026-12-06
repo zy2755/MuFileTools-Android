@@ -23,5 +23,6 @@
     <color name="tile_red">#e8563f</color>
     <color name="tile_green">#2fb37a</color>
     <color name="tile_purple">#7c5cff</color>
+    <color name="tile_teal">#0e9f9a</color>
     <color name="launcher_bg">#fefefe</color>
 </resources>

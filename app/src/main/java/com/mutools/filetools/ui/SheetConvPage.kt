@@ -1,0 +1,673 @@
+package com.mutools.filetools.ui
+
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.Bundle
+import android.provider.OpenableColumns
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.documentfile.provider.DocumentFile
+import androidx.lifecycle.lifecycleScope
+import com.mutools.filetools.Host
+import com.mutools.filetools.R
+import com.mutools.filetools.core.CsvEncoding
+import com.mutools.filetools.core.CsvSource
+import com.mutools.filetools.core.CsvTable
+import com.mutools.filetools.core.Outputs
+import com.mutools.filetools.core.SheetConvert
+import com.mutools.filetools.core.Sharing
+import com.mutools.filetools.databinding.SheetConvPageBinding
+import com.mutools.filetools.util.Prefs
+import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * 「表格转换」：把 CSV / TSV 变成真正的 .xlsx（桌面版工具四的安卓移植，先做正向）。
+ *
+ * 界面上做了三件用户最先会怀疑的事：
+ *  1. **先给预览**。编码猜错、分隔符认错，从"这一格一格的表"里一眼就能看出来；
+ *     光把原文 echo 一遍是看不出来的。
+ *  2. **把识别结果显示出来**（UTF-8 · 逗号 ,），不让人猜。
+ *  3. **改编码/分隔符会立刻重读**，不用删了重加。
+ *
+ * 落盘两条路：选了输出目录就批量写进去；没选目录、只转一个文件时走系统「另存为」。
+ * 后者就是 [Host.launchCreate] —— 之前那个 `else -> createIco` 的坑也在这里露出来。
+ */
+class SheetConvPage(
+    private val activity: AppCompatActivity,
+    private val host: Host,
+    container: ViewGroup,
+) {
+    val binding = SheetConvPageBinding.inflate(activity.layoutInflater)
+
+    /** 一个待转文件。`source` 是读好的表头信息，`error` 非空表示这个文件读不开。 */
+    private class Item(val uri: Uri, val name: String) {
+        var source: CsvSource? = null
+        var error: String? = null
+    }
+
+    private val items = ArrayList<Item>()
+    private var selected = -1
+
+    private var running = false
+
+    /**
+     * 取消标志。用标志而不是 `job.cancel()`：取消是我自己的意图，
+     * 而 Job 被取消后所有 `withContext(Main)` 都会立刻抛出，
+     * 界面就永远停在"正在取消"上了。让转换自己走到行边界停下，才收得干净。
+     */
+    @Volatile
+    private var cancelFlag = false
+
+    private var job: Job? = null
+    private var loadJob: Job? = null
+    private var lastOutputs: List<Pair<Uri, String>> = emptyList()
+
+    init {
+        container.addView(binding.root)
+        setup()
+    }
+
+    private fun dp(v: Int) = (v * activity.resources.displayMetrics.density).toInt()
+
+    private fun toast(msg: String) = Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show()
+
+    private fun getString(res: Int) = activity.getString(res)
+
+    private fun fmt(res: Int, vararg args: Any) = activity.getString(res, *args)
+
+    private fun num(v: Long): String = String.format(Locale.CHINA, "%,d", v)
+
+    // ------------------------------------------------------------ 初始化
+
+    private fun setup() {
+        binding.btnPickCsv.setOnClickListener { host.pickCsv() }
+        binding.btnSheetClear.setOnClickListener { clearAll() }
+        binding.btnPickDirSheet.setOnClickListener { host.pickTree() }
+        binding.btnSheetRun.setOnClickListener { start() }
+        binding.btnShareSheet.setOnClickListener { share() }
+
+        binding.spinSheetEnc.adapter = ArrayAdapter(
+            activity, android.R.layout.simple_spinner_item,
+            activity.resources.getStringArray(R.array.sc_encodings)
+        ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+
+        binding.spinSheetDelim.adapter = ArrayAdapter(
+            activity, android.R.layout.simple_spinner_item,
+            activity.resources.getStringArray(R.array.sc_delims)
+        ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+
+        // 换编码/分隔符就重读一遍：这两项猜错了，预览会立刻变成一堆乱码或一整列
+        val watcher = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, position: Int, id: Long) {
+                if (items.isNotEmpty() && !running) reloadAll()
+            }
+
+            override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
+        binding.spinSheetEnc.onItemSelectedListener = watcher
+        binding.spinSheetDelim.onItemSelectedListener = watcher
+
+        onTreeChanged()
+        renderAll()
+    }
+
+    fun onTreeChanged() {
+        val name = Prefs.outTree(activity)?.let {
+            runCatching { DocumentFile.fromTreeUri(activity, Uri.parse(it))?.name }.getOrNull()
+        }
+        binding.txtSheetOutDir.text = name ?: getString(R.string.not_chosen)
+    }
+
+    // ------------------------------------------------------------ 加 / 删文件
+
+    /**
+     * 选择器回来的一批文件。扩展名不对的直接挡掉，重复添加的忽略 ——
+     * 同一份转两次只会得到「订单(1).xlsx」，没有意义。
+     */
+    fun onFilesAdded(uris: List<Uri>) {
+        if (running) {
+            toast(getString(R.string.sc_cancelling))
+            return
+        }
+        val added = ArrayList<Item>()
+        for (uri in uris) {
+            val name = nameOf(uri)
+            val ext = name.substringAfterLast('.', "").lowercase()
+            if (ext !in INPUT_EXTS) {
+                toast(fmt(R.string.sc_bad_ext, name))
+                continue
+            }
+            if (items.any { it.uri == uri }) continue
+            runCatching {
+                activity.contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            added += Item(uri, name)
+        }
+        if (added.isEmpty()) return
+
+        items.addAll(added)
+        selected = items.size - 1
+        clearLastOutput()      // 文件列表变了，上次的「分享」已经不对应当前队列
+        renderAll()
+        loadSources(added)
+    }
+
+    private fun clearAll() {
+        if (running) {
+            toast(getString(R.string.sc_cancelling))
+            return
+        }
+        loadJob?.cancel()
+        items.forEach { it.source?.close() }
+        items.clear()
+        selected = -1
+        clearLastOutput()
+        renderAll()
+    }
+
+    /** 上次转换的产物只对当时的文件有意义，列表一改就该收起分享入口。 */
+    private fun clearLastOutput() {
+        lastOutputs = emptyList()
+        binding.btnShareSheet.visibility = View.GONE
+    }
+
+    private fun removeAt(index: Int) {
+        if (running || index !in items.indices) return
+        val item = items.removeAt(index)
+        item.source?.close()
+        clearLastOutput()
+        when {
+            items.isEmpty() -> selected = -1
+            index == selected -> selected = index.coerceAtMost(items.size - 1)
+            index < selected -> selected--
+        }
+        renderAll()
+        toast(fmt(R.string.sc_removed, item.name))
+    }
+
+    private fun select(index: Int) {
+        if (index == selected) return
+        selected = index
+        renderFiles()
+        renderPreview()
+        updateHeader()
+    }
+
+    /** 读编码 / 分隔符 / 预览。读到一半被取消（换了选项、删了文件）就不往上写。 */
+    private fun loadSources(targets: List<Item>) {
+        if (targets.isEmpty()) return
+        val opts = currentOptions()
+        loadJob?.cancel()
+        loadJob = activity.lifecycleScope.launch(Dispatchers.IO) {
+            for (item in targets) {
+                var src: CsvSource? = null
+                var err: String? = null
+                try {
+                    src = CsvTable.open(activity, item.uri, opts.encoding, opts.delimiter)
+                } catch (e: Exception) {
+                    err = e.message ?: e.javaClass.simpleName
+                }
+                withContext(Dispatchers.Main) {
+                    if (items.none { it === item }) {     // 读的时候被移除了
+                        src?.close()
+                        return@withContext
+                    }
+                    item.source?.close()
+                    item.source = src
+                    item.error = err
+                    renderAll()
+                }
+            }
+        }
+    }
+
+    /** 选项变了：全部重读，别让预览停在旧编码上。 */
+    private fun reloadAll() {
+        if (running || items.isEmpty()) return
+        loadJob?.cancel()
+        items.forEach {
+            it.source?.close()
+            it.source = null
+            it.error = null
+        }
+        renderAll()
+        loadSources(items.toList())
+    }
+
+    // ------------------------------------------------------------ 渲染
+
+    private fun renderAll() {
+        renderFiles()
+        renderPreview()
+        updateHeader()
+    }
+
+    private fun selectedItem(): Item? = items.getOrNull(selected)
+
+    private fun renderFiles() {
+        binding.listSheetFiles.removeAllViews()
+        items.forEachIndexed { i, item -> binding.listSheetFiles.addView(fileRow(i, item)) }
+    }
+
+    private fun fileRow(index: Int, item: Item): View {
+        val row = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(8), dp(4), dp(8))
+            isClickable = true
+            isFocusable = true
+            setBackgroundColor(
+                if (index == selected) ContextCompat.getColor(activity, R.color.selected_bg)
+                else Color.TRANSPARENT
+            )
+        }
+
+        val column = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+
+        val name = TextView(activity).apply {
+            text = item.name
+            textSize = 13f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+            setTextColor(ContextCompat.getColor(activity, R.color.text))
+        }
+        val meta = TextView(activity).apply {
+            text = metaOf(item)
+            textSize = 11f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setTextColor(
+                ContextCompat.getColor(
+                    activity, if (item.error != null) R.color.tile_red else R.color.muted
+                )
+            )
+        }
+
+        val remove = TextView(activity).apply {
+            text = "✕"
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setTextColor(ContextCompat.getColor(activity, R.color.disabled_text))
+            contentDescription = fmt(R.string.sc_remove_one, item.name)
+            setOnClickListener { removeAt(index) }
+        }
+
+        column.addView(name)
+        column.addView(meta)
+        row.addView(column)
+        row.addView(remove)
+        row.setOnClickListener { select(index) }
+        return row
+    }
+
+    private fun metaOf(item: Item): String {
+        item.error?.let { return it }
+        val src = item.source ?: return getString(R.string.sc_loading)
+        return if (src.previewTruncated) {
+            fmt(R.string.sc_meta_truncated, src.encodingLabel, src.delimiterLabel, src.preview.size)
+        } else {
+            fmt(R.string.sc_meta, src.encodingLabel, src.delimiterLabel, src.preview.size)
+        }
+    }
+
+    private fun renderPreview() {
+        binding.tablePreview.removeAllViews()
+        binding.txtSheetMore.visibility = View.GONE
+
+        val src = selectedItem()?.source
+        if (src == null || src.preview.isEmpty()) {
+            binding.scrollPreview.visibility = View.GONE
+            return
+        }
+        binding.scrollPreview.visibility = View.VISIBLE
+
+        val cols = src.preview.maxOfOrNull { it.size } ?: 0
+        val shownCols = minOf(cols, PREVIEW_COLS)
+        val rows = src.preview.take(PREVIEW_ROWS)
+
+        rows.forEachIndexed { r, line ->
+            val rowView = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            for (c in 0 until shownCols) {
+                rowView.addView(cell(line.getOrNull(c) ?: "", header = r == 0, odd = r % 2 == 1))
+            }
+            binding.tablePreview.addView(rowView)
+        }
+
+        if (src.previewTruncated || cols > shownCols) {
+            binding.txtSheetMore.visibility = View.VISIBLE
+            binding.txtSheetMore.text = fmt(R.string.sc_preview_more, rows.size, shownCols)
+        }
+    }
+
+    /**
+     * 一个格子：固定列宽 + 1dp 右下间距，父容器铺 border 色 ——
+     * 这样间距就自然成了网格线，不用给每格画边框。
+     */
+    private fun cell(text: String, header: Boolean, odd: Boolean): TextView {
+        val tv = TextView(activity).apply {
+            this.text = text
+            textSize = 11f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER_VERTICAL
+            minHeight = dp(30)
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setTextColor(
+                ContextCompat.getColor(activity, if (header) R.color.text else R.color.muted)
+            )
+            setTypeface(null, if (header) Typeface.BOLD else Typeface.NORMAL)
+            setBackgroundColor(
+                ContextCompat.getColor(
+                    activity,
+                    when {
+                        header -> R.color.surface_sunk
+                        odd -> R.color.surface_alt
+                        else -> R.color.surface
+                    }
+                )
+            )
+        }
+        val lp = LinearLayout.LayoutParams(
+            dp(CELL_WIDTH_DP), LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        lp.setMargins(0, 0, dp(1), dp(1))
+        tv.layoutParams = lp
+        return tv
+    }
+
+    private fun updateHeader() {
+        val has = items.isNotEmpty()
+        binding.txtSheetHint.visibility = if (has) View.GONE else View.VISIBLE
+
+        val current = selectedItem()
+        binding.txtSheetCount.text = when {
+            !has -> ""
+            current != null -> fmt(R.string.sc_summary_files, items.size) + " · " +
+                fmt(R.string.sc_current, current.name)
+            else -> fmt(R.string.sc_summary_files, items.size)
+        }
+        binding.txtSheetDir.text =
+            if (has) fmt(R.string.sc_dir_one, items.size) else getString(R.string.sc_dir_empty)
+
+        if (!running) {
+            binding.btnSheetRun.text =
+                if (items.size > 1) fmt(R.string.sc_run_many, items.size)
+                else getString(R.string.sc_run)
+            binding.btnSheetRun.isEnabled = true
+        }
+    }
+
+    // ------------------------------------------------------------ 转换
+
+    private fun currentOptions(): SheetConvert.Options {
+        val encoding = when (binding.spinSheetEnc.selectedItemPosition) {
+            1 -> CsvEncoding.UTF8
+            2 -> CsvEncoding.GB18030
+            else -> CsvEncoding.AUTO
+        }
+        val delimiter = when (binding.spinSheetDelim.selectedItemPosition) {
+            1 -> ","
+            2 -> "\t"
+            3 -> ";"
+            4 -> "|"
+            else -> "auto"
+        }
+        return SheetConvert.Options(
+            encoding = encoding,
+            delimiter = delimiter,
+            header = binding.chkSheetHeader.isChecked,
+            infer = binding.chkSheetInfer.isChecked,
+        )
+    }
+
+    private fun start() {
+        if (running) {
+            requestCancel()
+            return
+        }
+        if (items.isEmpty()) {
+            toast(getString(R.string.sc_need_files))
+            host.pickCsv()
+            return
+        }
+        val opts = currentOptions()
+        val tree = outTree()
+        if (tree != null) {
+            runBatch(tree, opts)
+            return
+        }
+        // 没选目录：一个文件就「另存为」，多个文件只能先选目录
+        if (items.size == 1) {
+            val item = items[0]
+            host.launchCreate(Outputs.MIME_XLSX, SheetConvert.suggestName(item.name)) { uri ->
+                if (uri == null) {
+                    toast(getString(R.string.sc_save_as_cancel))
+                } else {
+                    runSingle(uri, item, opts)
+                }
+            }
+            return
+        }
+        toast(getString(R.string.sc_need_dir_many))
+        host.pickTree()
+    }
+
+    private fun runSingle(target: Uri, item: Item, opts: SheetConvert.Options) {
+        beginRun(1)
+        job = activity.lifecycleScope.launch(Dispatchers.IO) {
+            val outcome = try {
+                SheetConvert.saveToUri(
+                    ctx = activity,
+                    target = target,
+                    input = item.uri,
+                    inputName = item.name,
+                    opts = opts,
+                    onProgress = { rows ->
+                        // 这个回调是非挂起的，不能 withContext，直接切主线程
+                        activity.runOnUiThread { showProgress(item.name, rows, 0, 1) }
+                    },
+                    isActive = { !cancelFlag },
+                )
+            } catch (_: CancellationException) {
+                null
+            }
+            withContext(Dispatchers.Main) {
+                endRun(if (outcome == null) emptyList() else listOf(outcome))
+            }
+        }
+    }
+
+    private fun runBatch(tree: DocumentFile, opts: SheetConvert.Options) {
+        val inputs = items.map { it.uri to it.name }
+        beginRun(inputs.size)
+        if (inputs.size > 1) {
+            // 多个文件：进度条按"第几个"走，比"读了多少行"更让人有底
+            binding.progressSheet.isIndeterminate = false
+            binding.progressSheet.max = inputs.size
+            binding.progressSheet.setProgressCompat(0, false)
+        }
+        job = activity.lifecycleScope.launch(Dispatchers.IO) {
+            val outcomes = SheetConvert.saveAll(
+                ctx = activity,
+                tree = tree,
+                inputs = inputs,
+                opts = opts,
+                onProgress = { i, total, name, rows ->
+                    activity.runOnUiThread {
+                        if (total > 1) binding.progressSheet.setProgressCompat(i, true)
+                        showProgress(name, rows, i, total)
+                    }
+                },
+                isActive = { !cancelFlag },
+            )
+            withContext(Dispatchers.Main) { endRun(outcomes) }
+        }
+    }
+
+    private fun beginRun(total: Int) {
+        running = true
+        cancelFlag = false
+        binding.btnSheetRun.text = getString(R.string.sc_cancel)
+        binding.btnSheetRun.isEnabled = true
+        binding.btnShareSheet.visibility = View.GONE
+        binding.progressSheet.visibility = View.VISIBLE
+        binding.progressSheet.isIndeterminate = true
+        binding.txtSheetProgress.visibility = View.VISIBLE
+        binding.txtSheetProgress.text = if (total > 1) fmt(R.string.sc_summary_files, total) else ""
+        setInputsEnabled(false)
+    }
+
+    private fun requestCancel() {
+        if (!running) return
+        cancelFlag = true
+        binding.btnSheetRun.isEnabled = false
+        binding.txtSheetProgress.text = getString(R.string.sc_cancelling)
+    }
+
+    private fun endRun(outcomes: List<SheetConvert.Outcome>) {
+        running = false
+        job = null
+        binding.progressSheet.visibility = View.GONE
+        binding.txtSheetProgress.visibility = View.GONE
+        binding.progressSheet.isIndeterminate = true
+        setInputsEnabled(true)
+        updateHeader()
+
+        val ok = outcomes.filter { it.ok }
+        val bad = outcomes.filter { !it.ok }
+        lastOutputs = ok.mapNotNull { o -> o.uri?.let { it to o.outName } }
+        binding.btnShareSheet.visibility =
+            if (lastOutputs.isNotEmpty()) View.VISIBLE else View.GONE
+
+        when {
+            outcomes.isEmpty() -> toast(getString(R.string.sc_cancelled))
+            ok.size == 1 && bad.isEmpty() -> toast(fmt(R.string.sc_done_one, ok[0].outName))
+            ok.isNotEmpty() -> toast(fmt(R.string.sc_done_many, ok.size, bad.size))
+            else -> toast(fmt(R.string.sc_failed, bad.first().error ?: ""))
+        }
+
+        // 只有"顺利一个不差"才不打扰；有问题、有警告、或被取消时给一份清单
+        val noisy = bad.isNotEmpty() || ok.any { it.warnings.isNotEmpty() } ||
+            (cancelFlag && ok.isNotEmpty())
+        if (noisy) showReport(outcomes)
+    }
+
+    private fun showProgress(name: String, rows: Long, index: Int, total: Int) {
+        binding.txtSheetProgress.text = if (total <= 1) {
+            fmt(R.string.sc_progress_rows, name, num(rows))
+        } else {
+            fmt(R.string.sc_progress_files, index + 1, total, name, num(rows))
+        }
+    }
+
+    private fun showReport(outcomes: List<SheetConvert.Outcome>) {
+        val sb = StringBuilder()
+        outcomes.forEach { o ->
+            if (sb.isNotEmpty()) sb.append("\n\n")
+            if (o.ok) {
+                sb.append(fmt(R.string.sc_report_ok, o.outName, o.detail))
+                o.warnings.forEach { w -> sb.append('\n').append(fmt(R.string.sc_report_warn, w)) }
+            } else {
+                sb.append(fmt(R.string.sc_report_skip, o.sourceName, o.error ?: ""))
+            }
+        }
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.sc_report_title)
+            .setMessage(sb.toString())
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+
+    private fun share() {
+        val outs = lastOutputs
+        if (outs.isEmpty() || !Sharing.share(activity, outs, Outputs.mimeOf(outs.first().second))) {
+            toast(getString(R.string.share_failed))
+        }
+    }
+
+    private fun setInputsEnabled(on: Boolean) {
+        binding.btnPickCsv.isEnabled = on
+        binding.btnSheetClear.isEnabled = on
+        binding.spinSheetEnc.isEnabled = on
+        binding.spinSheetDelim.isEnabled = on
+        binding.chkSheetHeader.isEnabled = on
+        binding.chkSheetInfer.isEnabled = on
+        binding.btnPickDirSheet.isEnabled = on
+    }
+
+    // ------------------------------------------------------------ 工具
+
+    private fun outTree(): DocumentFile? = Prefs.outTree(activity)?.let {
+        runCatching { DocumentFile.fromTreeUri(activity, Uri.parse(it)) }.getOrNull()
+    }
+
+    private fun nameOf(uri: Uri): String {
+        var n: String? = null
+        runCatching {
+            activity.contentResolver
+                .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { c -> if (c.moveToFirst()) n = c.getString(0) }
+        }
+        return n ?: uri.lastPathSegment?.substringAfterLast('/') ?: "表格.csv"
+    }
+
+    // ------------------------------------------------------------ 状态
+
+    fun save(state: Bundle) {
+        state.putStringArray("sc_uris", items.map { it.uri.toString() }.toTypedArray())
+        state.putStringArray("sc_names", items.map { it.name }.toTypedArray())
+    }
+
+    fun restore(state: Bundle) {
+        val uris = state.getStringArray("sc_uris") ?: return
+        if (uris.isEmpty()) return
+        val names = state.getStringArray("sc_names")
+        uris.forEachIndexed { i, s ->
+            val uri = Uri.parse(s)
+            items += Item(uri, names?.getOrNull(i) ?: nameOf(uri))
+        }
+        selected = 0
+        renderAll()
+        loadSources(items.toList())
+    }
+
+    fun close() {
+        job?.cancel()
+        loadJob?.cancel()
+        items.forEach { it.source?.close() }
+    }
+
+    private companion object {
+        val INPUT_EXTS = setOf("csv", "tsv", "txt")
+
+        /** 预览：表头 + 6 行，最多 8 列。再多就看不清了，也没必要。 */
+        const val PREVIEW_ROWS = 7
+        const val PREVIEW_COLS = 8
+        const val CELL_WIDTH_DP = 96
+    }
+}

@@ -60,4 +60,19 @@
         <item>800 px</item>
         <item>480 px</item>
     </string-array>
+
+    <!-- 表格转换：顺序与 SheetConvPage 里的常量一一对应，别随便调 -->
+    <string-array name="sc_encodings">
+        <item>自动识别（推荐）</item>
+        <item>UTF-8</item>
+        <item>GBK / GB18030</item>
+    </string-array>
+
+    <string-array name="sc_delims">
+        <item>自动识别（推荐）</item>
+        <item>逗号 ,</item>
+        <item>制表符 Tab</item>
+        <item>分号 ;</item>
+        <item>竖线 |</item>
+    </string-array>
 </resources>

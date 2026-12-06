@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 表格：一条表头 + 三行两列，用留白当网格线（24dp 下比描边清楚） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#ffffff"
+        android:pathData="M3,4h18v3.6H3zM3,9h7.6v3.4H3zM12.4,9h8.6v3.4h-8.6zM3,13.8h7.6v3.4H3zM12.4,13.8h8.6v3.4h-8.6zM3,18.6h7.6v1.4H3zM12.4,18.6h8.6v1.4h-8.6z" />
+</vector>

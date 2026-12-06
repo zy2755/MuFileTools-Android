@@ -17,10 +17,12 @@ import androidx.core.view.updatePadding
 import androidx.recyclerview.widget.GridLayoutManager
 import com.google.android.material.tabs.TabLayout
 import com.mutools.filetools.databinding.ActivityMainBinding
+import com.mutools.filetools.core.Outputs
 import com.mutools.filetools.ui.ExtractPage
 import com.mutools.filetools.ui.IcoPage
 import com.mutools.filetools.ui.ImageBatchPage
 import com.mutools.filetools.ui.PdfToolPage
+import com.mutools.filetools.ui.SheetConvPage
 import com.mutools.filetools.ui.ToolDef
 import com.mutools.filetools.ui.ToolGridAdapter
 import com.mutools.filetools.ui.WordTocPage
@@ -39,6 +41,7 @@ class MainActivity : AppCompatActivity(), Host {
     private var pdfToolPage: PdfToolPage? = null
     private var wordTocPage: WordTocPage? = null
     private var imageBatchPage: ImageBatchPage? = null
+    private var sheetConvPage: SheetConvPage? = null
     private lateinit var toolAdapter: ToolGridAdapter
 
     /** 工具 id → 子页根视图，切页时统一显示/隐藏（新增工具只要往这里登记）。 */
@@ -54,6 +57,9 @@ class MainActivity : AppCompatActivity(), Host {
         },
         ToolDef("word", "Word 加目录", "文档处理", R.drawable.ic_tool_toc, R.color.tile_green) {
             showTool("word", "Word 加目录")
+        },
+        ToolDef("sheet", "表格转换", "文档处理", R.drawable.ic_tool_sheet, R.color.tile_teal) {
+            showTool("sheet", "表格转换")
         },
         ToolDef("ico", "图片转 ICO", "图片处理", R.drawable.ic_tool_ico, R.color.tile_orange) {
             showTool("ico", "图片转 ICO")
@@ -81,6 +87,17 @@ class MainActivity : AppCompatActivity(), Host {
     private val imagePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { icoPage?.onImagePicked(it) }
     }
+
+    /**
+     * CSV 选择器。
+     *
+     * 列了这么多种 MIME，是因为「.csv 到底是什么类型」各 ROM 答得不一样：
+     * 有的报 text/csv，有的报 text/plain，少数报 application/octet-stream。
+     * 只写 text/csv 的话，某些机器上文件会是灰的、根本点不中。
+     */
+    private val csvPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (!uris.isNullOrEmpty()) sheetConvPage?.onFilesAdded(uris)
+    }
     private val galleryPicker =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             result.data?.data?.let { uri -> icoPage?.onImagePicked(uri) }
@@ -96,6 +113,7 @@ class MainActivity : AppCompatActivity(), Host {
             }
             Prefs.setOutTree(this, uri.toString())
             extractPage?.onTreeChanged()
+            sheetConvPage?.onTreeChanged()
         }
     }
 
@@ -112,6 +130,26 @@ class MainActivity : AppCompatActivity(), Host {
     private val createIco = registerForActivityResult(ActivityResultContracts.CreateDocument("image/x-icon")) { u ->
         createCallback?.invoke(u); createCallback = null
     }
+    private val createXlsx =
+        registerForActivityResult(ActivityResultContracts.CreateDocument(Outputs.MIME_XLSX)) { u ->
+            createCallback?.invoke(u); createCallback = null
+        }
+    private val createCsv =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { u ->
+            createCallback?.invoke(u); createCallback = null
+        }
+
+    /**
+     * 未知类型的兜底。
+     *
+     * 这里以前是 `else -> createIco`：xlsx 会被建出来一个 `.ico` 后缀的文档，
+     * 而且**不报错** —— 用户拿到一个名字对、扩展名错、双击打不开的文件。
+     * 现在未知类型走通用 MIME，名字仍由调用方给的 suggestedName 决定。
+     */
+    private val createAny =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u ->
+            createCallback?.invoke(u); createCallback = null
+        }
 
     override fun pickDocs() = pdfPicker.launch(com.mutools.filetools.core.PageSources.MIME_TYPES)
 
@@ -131,6 +169,17 @@ class MainActivity : AppCompatActivity(), Host {
 
     override fun pickImages() = imagesPicker.launch(arrayOf("image/*"))
 
+    override fun pickCsv() = csvPicker.launch(
+        arrayOf(
+            "text/csv",
+            "text/comma-separated-values",
+            "text/tab-separated-values",
+            "text/plain",
+            "application/csv",
+            "application/octet-stream",
+        )
+    )
+
     override fun pickTree() = treePicker.launch(null)
 
     override fun launchCreate(mime: String, suggestedName: String, onCreated: (Uri?) -> Unit) {
@@ -139,7 +188,10 @@ class MainActivity : AppCompatActivity(), Host {
             "application/pdf" -> createPdf.launch(suggestedName)
             "image/png" -> createPng.launch(suggestedName)
             "image/jpeg" -> createJpg.launch(suggestedName)
-            else -> createIco.launch(suggestedName)
+            "image/x-icon" -> createIco.launch(suggestedName)
+            Outputs.MIME_XLSX -> createXlsx.launch(suggestedName)
+            "text/csv" -> createCsv.launch(suggestedName)
+            else -> createAny.launch(suggestedName)
         }
     }
 
@@ -165,12 +217,14 @@ class MainActivity : AppCompatActivity(), Host {
         pdfToolPage = PdfToolPage(this, this, binding.toolContainer)
         wordTocPage = WordTocPage(this, this, binding.toolContainer)
         imageBatchPage = ImageBatchPage(this, this, binding.toolContainer)
+        sheetConvPage = SheetConvPage(this, this, binding.toolContainer)
 
         extractPage?.let { toolViews["extract"] = it.binding.root }
         icoPage?.let { toolViews["ico"] = it.binding.root }
         pdfToolPage?.let { toolViews["pdf"] = it.binding.root }
         wordTocPage?.let { toolViews["word"] = it.binding.root }
         imageBatchPage?.let { toolViews["batch"] = it.binding.root }
+        sheetConvPage?.let { toolViews["sheet"] = it.binding.root }
         toolViews.values.forEach { it.visibility = View.GONE }
 
         toolAdapter = ToolGridAdapter(tools) { def -> showTool(def.id, def.label) }
@@ -212,6 +266,7 @@ class MainActivity : AppCompatActivity(), Host {
             pdfToolPage?.restore(savedInstanceState)
             wordTocPage?.restore(savedInstanceState)
             imageBatchPage?.restore(savedInstanceState)
+            sheetConvPage?.restore(savedInstanceState)
             if (savedInstanceState.getBoolean("tool_open")) {
                 val id = savedInstanceState.getString("tool_id") ?: "extract"
                 tools.firstOrNull { it.id == id }?.let { showTool(it.id, it.label) }
@@ -226,6 +281,7 @@ class MainActivity : AppCompatActivity(), Host {
         pdfToolPage?.save(outState)
         wordTocPage?.save(outState)
         imageBatchPage?.save(outState)
+        sheetConvPage?.save(outState)
         val open = binding.toolLayer.visibility == View.VISIBLE
         outState.putBoolean("tool_open", open)
         if (open) {
@@ -240,6 +296,7 @@ class MainActivity : AppCompatActivity(), Host {
         pdfToolPage?.close()
         wordTocPage?.close()
         imageBatchPage?.close()
+        sheetConvPage?.close()
         super.onDestroy()
     }
 
@@ -255,6 +312,7 @@ class MainActivity : AppCompatActivity(), Host {
         if (id == "pdf") pdfToolPage?.onTreeChanged()
         if (id == "word") wordTocPage?.onTreeChanged()
         if (id == "batch") imageBatchPage?.onTreeChanged()
+        if (id == "sheet") sheetConvPage?.onTreeChanged()
         if (id == "extract") extractPage?.onTreeChanged()
     }
 
@@ -308,6 +366,7 @@ interface Host {
     fun pickImage()
     fun pickImageFile()
     fun pickImages()
+    fun pickCsv()
     fun pickTree()
     fun launchCreate(mime: String, suggestedName: String, onCreated: (Uri?) -> Unit)
 }
