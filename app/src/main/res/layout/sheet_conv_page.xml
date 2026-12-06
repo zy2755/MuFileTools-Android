@@ -137,8 +137,10 @@
                     android:orientation="horizontal">
 
                     <TextView
-                        android:layout_width="64dp"
+                        android:id="@+id/lblSheetEnc"
+                        android:layout_width="80dp"
                         android:layout_height="wrap_content"
+                        android:maxLines="1"
                         android:text="@string/sc_enc"
                         android:textColor="@color/muted" />
 
@@ -157,8 +159,10 @@
                     android:orientation="horizontal">
 
                     <TextView
-                        android:layout_width="64dp"
+                        android:id="@+id/lblSheetDelim"
+                        android:layout_width="80dp"
                         android:layout_height="wrap_content"
+                        android:maxLines="1"
                         android:text="@string/sc_delim"
                         android:textColor="@color/muted" />
 
@@ -189,6 +193,18 @@
                     android:text="@string/sc_infer"
                     android:textColor="@color/text"
                     android:textSize="13sp" />
+
+                <!-- 只在「XLSX → CSV」时出现：一个工作簿可能有好几张表 -->
+                <CheckBox
+                    android:id="@+id/chkSheetMulti"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:buttonTint="@color/accent"
+                    android:checked="true"
+                    android:text="@string/sc_multi"
+                    android:textColor="@color/text"
+                    android:textSize="13sp"
+                    android:visibility="gone" />
 
                 <LinearLayout
                     android:layout_width="match_parent"

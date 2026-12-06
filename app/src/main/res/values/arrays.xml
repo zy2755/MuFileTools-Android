@@ -75,4 +75,23 @@
         <item>分号 ;</item>
         <item>竖线 |</item>
     </string-array>
+
+    <!--
+      XLSX → CSV 的「输出」编码：这里没有「自动识别」—— 自动是对读文件说的，
+      写文件必须定死一种。第一项带 BOM 是默认值：Windows 上双击用 Excel 打开，
+      不带 BOM 的中文 CSV 会变成一串问号。
+    -->
+    <string-array name="sc_enc_out">
+        <item>UTF-8（带 BOM，推荐）</item>
+        <item>UTF-8（不带 BOM）</item>
+        <item>GBK / GB18030</item>
+    </string-array>
+
+    <!-- 输出分隔符同理：没有「自动」，必须选一个 -->
+    <string-array name="sc_delims_out">
+        <item>逗号 ,</item>
+        <item>制表符 Tab</item>
+        <item>分号 ;</item>
+        <item>竖线 |</item>
+    </string-array>
 </resources>

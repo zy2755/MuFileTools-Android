@@ -13,8 +13,8 @@ android {
         applicationId = "com.mutools.filetools"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.4.0"
+        versionCode = 9
+        versionName = "1.5.0"
     }
 
     signingConfigs {
@@ -73,4 +73,8 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     testImplementation("junit:junit:4.13.2")
+    // Android 的 android.jar 里 org.xmlpull 全是空壳（方法直接抛 "not mocked"），
+    // 单测要真跑 XLSX 解析就得给 JVM 一个实现。kxml2 自带 org.xmlpull 接口 +
+    // META-INF/services，会盖在 mockable android.jar 前面。只进测试，不进 APK。
+    testImplementation("net.sf.kxml:kxml2:2.3.0")
 }

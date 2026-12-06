@@ -315,11 +315,18 @@ internal class CsvSource(
     private val opener: () -> InputStream,
     val charset: Charset,
     val delimiter: Char,
-    val preview: List<List<String>>,
-    val previewTruncated: Boolean,
-) {
+    override val preview: List<List<String>>,
+    override val previewTruncated: Boolean,
+) : SheetSource {
     val encodingLabel: String get() = CsvEncoding.label(charset)
     val delimiterLabel: String get() = CsvTable.delimiterLabel(delimiter)
+
+    override val metaLabel: String get() = "$encodingLabel · $delimiterLabel"
+
+    /** 文本表格只有一张表。名字给出去是为了和 [XlsxSource] 用同一套多表逻辑。 */
+    override val sheetNames: List<String> get() = listOf("表格")
+
+    override fun rows(sheet: Int): Sequence<List<String>> = rows()
 
     /** 最近一次 [rows] 开出来的读取器，供 [close] 兜底。 */
     private var active: CsvReader? = null
@@ -341,7 +348,7 @@ internal class CsvSource(
 
     /** 关掉当前正在读的流；重复调用无害。 */
     @Synchronized
-    fun close() {
+    override fun close() {
         active?.let { runCatching { it.close() } }
         active = null
     }

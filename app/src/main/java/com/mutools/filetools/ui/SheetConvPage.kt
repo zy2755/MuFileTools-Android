@@ -23,11 +23,13 @@ import androidx.lifecycle.lifecycleScope
 import com.mutools.filetools.Host
 import com.mutools.filetools.R
 import com.mutools.filetools.core.CsvEncoding
-import com.mutools.filetools.core.CsvSource
+import com.mutools.filetools.core.CsvOut
 import com.mutools.filetools.core.CsvTable
 import com.mutools.filetools.core.Outputs
 import com.mutools.filetools.core.SheetConvert
+import com.mutools.filetools.core.SheetSource
 import com.mutools.filetools.core.Sharing
+import com.mutools.filetools.core.XlsxTable
 import com.mutools.filetools.databinding.SheetConvPageBinding
 import com.mutools.filetools.util.Prefs
 import java.util.Locale
@@ -38,13 +40,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 「表格转换」：把 CSV / TSV 变成真正的 .xlsx（桌面版工具四的安卓移植，先做正向）。
+ * 「表格转换」：CSV / TSV ⇄ XLSX 双向（桌面版工具四的安卓移植）。
  *
  * 界面上做了三件用户最先会怀疑的事：
- *  1. **先给预览**。编码猜错、分隔符认错，从"这一格一格的表"里一眼就能看出来；
+ *  1. **先给预览**。编码猜错、分隔符认错、工作表选错，从"这一格一格的表"里一眼就能看出来；
  *     光把原文 echo 一遍是看不出来的。
- *  2. **把识别结果显示出来**（UTF-8 · 逗号 ,），不让人猜。
+ *  2. **把识别结果显示出来**（UTF-8 · 逗号 , / 工作表「Sheet1」），不让人猜。
  *  3. **改编码/分隔符会立刻重读**，不用删了重加。
+ *
+ * 方向不让人选，看后缀就知道：.csv/.tsv/.txt 往 xlsx 转，.xlsx/.xlsm 往 csv 转。
+ * 同一个列表里可以混着放两种文件，各按各的后缀走 —— 所以选项区会跟着**当前选中**
+ * 的那个文件切换语义（「编码」↔「输出编码」、「首行当表头」↔「每张表各出一个」）。
  *
  * 落盘两条路：选了输出目录就批量写进去；没选目录、只转一个文件时走系统「另存为」。
  * 后者就是 [Host.launchCreate] —— 之前那个 `else -> createIco` 的坑也在这里露出来。
@@ -58,7 +64,7 @@ class SheetConvPage(
 
     /** 一个待转文件。`source` 是读好的表头信息，`error` 非空表示这个文件读不开。 */
     private class Item(val uri: Uri, val name: String) {
-        var source: CsvSource? = null
+        var source: SheetSource? = null
         var error: String? = null
     }
 
@@ -78,6 +84,18 @@ class SheetConvPage(
     private var job: Job? = null
     private var loadJob: Job? = null
     private var lastOutputs: List<Pair<Uri, String>> = emptyList()
+
+    /** 当前选项区在按哪个方向显示。决定编码/分隔符下拉里各位置的含义。 */
+    private var dirMode = SheetConvert.Dir.CSV2XLSX
+
+    // 两套参数各记各的：来回切方向不该把用户选好的东西冲掉
+    private var encIn = CsvEncoding.AUTO
+    private var delimIn = "auto"
+    private var encOut = CsvOut.ENC_BOM
+    private var delimOut = ','
+
+    /** >0 表示正在程序性地改下拉，别再当成"用户手选"去触发重读。 */
+    private var suppress = 0
 
     init {
         container.addView(binding.root)
@@ -103,19 +121,40 @@ class SheetConvPage(
         binding.btnSheetRun.setOnClickListener { start() }
         binding.btnShareSheet.setOnClickListener { share() }
 
-        binding.spinSheetEnc.adapter = ArrayAdapter(
-            activity, android.R.layout.simple_spinner_item,
-            activity.resources.getStringArray(R.array.sc_encodings)
-        ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-
-        binding.spinSheetDelim.adapter = ArrayAdapter(
-            activity, android.R.layout.simple_spinner_item,
-            activity.resources.getStringArray(R.array.sc_delims)
-        ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-
         // 换编码/分隔符就重读一遍：这两项猜错了，预览会立刻变成一堆乱码或一整列
         val watcher = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, position: Int, id: Long) {
+                if (suppress > 0) return              // 是我们在换方向，不是用户在选
+                if (dirMode == SheetConvert.Dir.CSV2XLSX) {
+                    when (p?.id) {
+                        R.id.spinSheetEnc -> encIn = when (position) {
+                            1 -> CsvEncoding.UTF8
+                            2 -> CsvEncoding.GB18030
+                            else -> CsvEncoding.AUTO
+                        }
+                        R.id.spinSheetDelim -> delimIn = when (position) {
+                            1 -> ","
+                            2 -> "\t"
+                            3 -> ";"
+                            4 -> "|"
+                            else -> "auto"
+                        }
+                    }
+                } else {
+                    when (p?.id) {
+                        R.id.spinSheetEnc -> encOut = when (position) {
+                            1 -> CsvOut.ENC_UTF8
+                            2 -> CsvOut.ENC_GB
+                            else -> CsvOut.ENC_BOM
+                        }
+                        R.id.spinSheetDelim -> delimOut = when (position) {
+                            1 -> '\t'
+                            2 -> ';'
+                            3 -> '|'
+                            else -> ','
+                        }
+                    }
+                }
                 if (items.isNotEmpty() && !running) reloadAll()
             }
 
@@ -124,8 +163,81 @@ class SheetConvPage(
         binding.spinSheetEnc.onItemSelectedListener = watcher
         binding.spinSheetDelim.onItemSelectedListener = watcher
 
+        applyDir(SheetConvert.Dir.CSV2XLSX, force = true)
         onTreeChanged()
         renderAll()
+    }
+
+    /**
+     * 把选项区切到某个方向。
+     *
+     * 两件事容易踩：① 换 adapter 会触发 `onItemSelected`，必须先用 [suppress] 压住，
+     * 否则用户选的 GBK 会被"重建后的第 0 项"悄悄冲掉；② 正向的「自动识别」在反向
+     * 没有对应项，所以两套数组是分开的，位置含义也不一样。
+     */
+    private fun applyDir(dir: SheetConvert.Dir, force: Boolean = false) {
+        if (!force && dirMode == dir) return
+
+        suppress++
+        dirMode = dir
+        val csvSrc = dir == SheetConvert.Dir.CSV2XLSX
+
+        binding.spinSheetEnc.adapter = ArrayAdapter(
+            activity, android.R.layout.simple_spinner_item,
+            activity.resources.getStringArray(if (csvSrc) R.array.sc_encodings else R.array.sc_enc_out)
+        ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+
+        binding.spinSheetDelim.adapter = ArrayAdapter(
+            activity, android.R.layout.simple_spinner_item,
+            activity.resources.getStringArray(if (csvSrc) R.array.sc_delims else R.array.sc_delims_out)
+        ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+
+        binding.spinSheetEnc.setSelection(
+            if (csvSrc) encInPos() else encOutPos()
+        )
+        binding.spinSheetDelim.setSelection(
+            if (csvSrc) delimInPos() else delimOutPos()
+        )
+
+        binding.lblSheetEnc.text = getString(if (csvSrc) R.string.sc_enc else R.string.sc_enc_out)
+        binding.lblSheetDelim.text = getString(if (csvSrc) R.string.sc_delim else R.string.sc_delim_out)
+
+        // 「首行当表头 / 智能识别」是正向的活；反向的源头已经是结构化的，这两项无从谈起
+        binding.chkSheetHeader.visibility = if (csvSrc) View.VISIBLE else View.GONE
+        binding.chkSheetInfer.visibility = if (csvSrc) View.VISIBLE else View.GONE
+        binding.chkSheetMulti.visibility = if (csvSrc) View.GONE else View.VISIBLE
+
+        binding.btnSheetRun.text = getString(if (csvSrc) R.string.sc_run else R.string.sc_run_csv)
+
+        // setSelection 的回调排在消息队列里，下一帧再解锁
+        binding.spinSheetEnc.post { if (suppress > 0) suppress-- }
+    }
+
+    private fun encInPos() = when (encIn) {
+        CsvEncoding.UTF8 -> 1
+        CsvEncoding.GB18030 -> 2
+        else -> 0
+    }
+
+    private fun delimInPos() = when (delimIn) {
+        "," -> 1
+        "\t" -> 2
+        ";" -> 3
+        "|" -> 4
+        else -> 0
+    }
+
+    private fun encOutPos() = when (encOut) {
+        CsvOut.ENC_UTF8 -> 1
+        CsvOut.ENC_GB -> 2
+        else -> 0
+    }
+
+    private fun delimOutPos() = when (delimOut) {
+        '\t' -> 1
+        ';' -> 2
+        '|' -> 3
+        else -> 0
     }
 
     fun onTreeChanged() {
@@ -149,11 +261,17 @@ class SheetConvPage(
         val added = ArrayList<Item>()
         // 一次勾一堆文件时，逐个 toast 会被互相盖掉，最后只剩一条 —— 先收集再汇总
         val bad = ArrayList<String>()
+        val oldXls = ArrayList<String>()
         var dup = 0
         for (uri in uris) {
             val name = nameOf(uri)
             val ext = name.substringAfterLast('.', "").lowercase()
-            if (ext !in INPUT_EXTS) {
+            // .xls 单独给一句话：用户看到"不支持"会以为是工具不行，其实是格式太老
+            if (ext == "xls") {
+                oldXls += name
+                continue
+            }
+            if (SheetConvert.dirOf(name) == null) {
                 bad += name
                 continue
             }
@@ -169,6 +287,8 @@ class SheetConvPage(
             added += Item(uri, name)
         }
         when {
+            oldXls.size == 1 -> toast(fmt(R.string.sc_xls_hint, oldXls[0]))
+            oldXls.size > 1 -> toast(fmt(R.string.sc_xls_hint, "${oldXls.size} 个 .xls"))
             bad.size == 1 -> toast(fmt(R.string.sc_bad_ext, bad[0]))
             bad.size > 1 -> toast(fmt(R.string.sc_bad_ext_many, bad.size))
             added.isEmpty() && dup > 0 -> toast(getString(R.string.sc_duplicate))
@@ -230,10 +350,13 @@ class SheetConvPage(
         loadJob?.cancel()
         loadJob = activity.lifecycleScope.launch(Dispatchers.IO) {
             for (item in targets) {
-                var src: CsvSource? = null
+                var src: SheetSource? = null
                 var err: String? = null
                 try {
-                    src = CsvTable.open(activity, item.uri, opts.encoding, opts.delimiter)
+                    src = when (SheetConvert.dirOf(item.name)) {
+                        SheetConvert.Dir.XLSX2CSV -> XlsxTable.open(activity, item.uri)
+                        else -> CsvTable.open(activity, item.uri, opts.encoding, opts.delimiter)
+                    }
                 } catch (e: Exception) {
                     err = e.message ?: e.javaClass.simpleName
                 }
@@ -337,10 +460,11 @@ class SheetConvPage(
     private fun metaOf(item: Item): String {
         item.error?.let { return it }
         val src = item.source ?: return getString(R.string.sc_loading)
+        // CSV 给「UTF-8 · 逗号 ,」，XLSX 给「工作表「Sheet1」· 2 张表」—— 各自说清最要紧的事
         return if (src.previewTruncated) {
-            fmt(R.string.sc_meta_truncated, src.encodingLabel, src.delimiterLabel, src.preview.size)
+            fmt(R.string.sc_meta_truncated, src.metaLabel, src.preview.size)
         } else {
-            fmt(R.string.sc_meta, src.encodingLabel, src.delimiterLabel, src.preview.size)
+            fmt(R.string.sc_meta, src.metaLabel, src.preview.size)
         }
     }
 
@@ -423,39 +547,47 @@ class SheetConvPage(
             current != null -> fmt(R.string.sc_summary_files, items.size) + " · " + current.name
             else -> fmt(R.string.sc_summary_files, items.size)
         }
-        binding.txtSheetDir.text =
-            if (has) fmt(R.string.sc_dir_one, items.size) else getString(R.string.sc_dir_empty)
+
+        // 方向由后缀决定。混着放的时候说「各按各的」，别假装只有一个方向
+        val dirs = items.mapNotNull { SheetConvert.dirOf(it.name) }.toSet()
+        binding.txtSheetDir.text = when {
+            !has -> getString(R.string.sc_dir_empty)
+            dirs.size > 1 -> fmt(R.string.sc_dir_mix, items.size)
+            dirs.singleOrNull() == SheetConvert.Dir.XLSX2CSV -> fmt(R.string.sc_dir_xlsx, items.size)
+            else -> fmt(R.string.sc_dir_csv, items.size)
+        }
+
+        // 选项区跟着「当前选中的那个文件」走；没选中就看第一个
+        val mode = current?.let { SheetConvert.dirOf(it.name) }
+            ?: items.firstOrNull()?.let { SheetConvert.dirOf(it.name) }
+            ?: SheetConvert.Dir.CSV2XLSX
+        applyDir(mode)
 
         if (!running) {
-            binding.btnSheetRun.text =
-                if (items.size > 1) fmt(R.string.sc_run_many, items.size)
-                else getString(R.string.sc_run)
+            binding.btnSheetRun.text = if (items.size > 1) {
+                fmt(R.string.sc_run_many, items.size)
+            } else {
+                getString(if (mode == SheetConvert.Dir.XLSX2CSV) R.string.sc_run_csv else R.string.sc_run)
+            }
             binding.btnSheetRun.isEnabled = true
         }
     }
 
     // ------------------------------------------------------------ 转换
 
-    private fun currentOptions(): SheetConvert.Options {
-        val encoding = when (binding.spinSheetEnc.selectedItemPosition) {
-            1 -> CsvEncoding.UTF8
-            2 -> CsvEncoding.GB18030
-            else -> CsvEncoding.AUTO
-        }
-        val delimiter = when (binding.spinSheetDelim.selectedItemPosition) {
-            1 -> ","
-            2 -> "\t"
-            3 -> ";"
-            4 -> "|"
-            else -> "auto"
-        }
-        return SheetConvert.Options(
-            encoding = encoding,
-            delimiter = delimiter,
-            header = binding.chkSheetHeader.isChecked,
-            infer = binding.chkSheetInfer.isChecked,
-        )
-    }
+    /**
+     * 两套参数一起给。正向的文件只会读 encoding/delimiter/header/infer，
+     * 反向的只会读 outEncoding/outDelimiter/allSheets —— 混着放也不会用错。
+     */
+    private fun currentOptions() = SheetConvert.Options(
+        encoding = encIn,
+        delimiter = delimIn,
+        header = binding.chkSheetHeader.isChecked,
+        infer = binding.chkSheetInfer.isChecked,
+        outEncoding = encOut,
+        outDelimiter = delimOut,
+        allSheets = binding.chkSheetMulti.isChecked,
+    )
 
     private fun start() {
         if (running) {
@@ -473,10 +605,20 @@ class SheetConvPage(
             runBatch(tree, opts)
             return
         }
-        // 没选目录：一个文件就「另存为」，多个文件只能先选目录
-        if (items.size == 1) {
+        // 没选目录时，只有「一个文件、而且最终只落一个文件」才走「另存为」。
+        // 一个多表工作簿勾了「每张各出一个」时产物不止一个，再让用户去另存为
+        // 就是把他往坑里带 —— 另存为只能存一张，另一张必然丢。
+        val planned = items.sumOf { item ->
+            val n = item.source?.sheetNames?.size ?: 1
+            if (opts.allSheets) maxOf(1, n) else 1
+        }
+        if (items.size == 1 && planned == 1) {
             val item = items[0]
-            host.launchCreate(Outputs.MIME_XLSX, SheetConvert.suggestName(item.name)) { uri ->
+            val dir = SheetConvert.dirOf(item.name)
+            // 建文档的 MIME 必须跟目标格式对上：给 xlsx 开一个 .csv 文档，
+            // 或者反过来，系统会按 MIME 决定扩展名，名字对不上就打不开
+            val mime = if (dir == SheetConvert.Dir.XLSX2CSV) "text/csv" else Outputs.MIME_XLSX
+            host.launchCreate(mime, SheetConvert.suggestName(item.name, dir)) { uri ->
                 if (uri == null) {
                     toast(getString(R.string.sc_save_as_cancel))
                 } else {
@@ -629,6 +771,7 @@ class SheetConvPage(
         binding.spinSheetDelim.isEnabled = on
         binding.chkSheetHeader.isEnabled = on
         binding.chkSheetInfer.isEnabled = on
+        binding.chkSheetMulti.isEnabled = on
         binding.btnPickDirSheet.isEnabled = on
     }
 
@@ -701,8 +844,6 @@ class SheetConvPage(
     }
 
     private companion object {
-        val INPUT_EXTS = setOf("csv", "tsv", "txt")
-
         /** 预览：表头 + 6 行，最多 8 列。再多就看不清了，也没必要。 */
         const val PREVIEW_ROWS = 7
         const val PREVIEW_COLS = 8

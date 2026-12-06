@@ -176,6 +176,10 @@ class MainActivity : AppCompatActivity(), Host {
             "text/tab-separated-values",
             "text/plain",
             "application/csv",
+            // 反向转换要能选到 xlsx。有些 ROM（HyperOS 实测）会整体忽略多 MIME，
+            // 图片照样能选进来 —— 所以真正的拦截靠 SheetConvPage 里的后缀校验
+            Outputs.MIME_XLSX,
+            "application/vnd.ms-excel",
             "application/octet-stream",
         )
     )
