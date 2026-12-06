@@ -306,6 +306,9 @@ MuFileTools-Android/             ← 仓库根，同时也是 Gradle 根（没�
         XlsDoc.kt                 XLS（BIFF8）解析：记录扫描、SST/CONTINUE、XF/FONT、公式字节码求值
         Cfb.kt                    OLE2 复合文档读取器（FAT 链 / 迷你流 / 目录）
         SheetTable.kt             表格模型与绘制层（XLSX 与 XLS 共用）、数字与日期格式
+        CsvTable.kt               表格转换的读取层：编码嗅探、分隔符嗅探、RFC 4180 流式解析
+        CsvInfer.kt               表格转换的类型判定：文本 / 数字 / 日期（与桌面版 coerce_cell 对齐）
+        XlsxWriter.kt             表格转换的写入层：流式拼最小 OOXML，直出 xlsx（不引 POI）
         OfficeTrim.kt             原文件导出：整包重写，摘掉未选中的幻灯片 / 工作表
         DocxToc.kt                Word 加目录：扫段落、预判级别、写 outlineLvl 与 TOC 域
         PdfOps.kt                 PDF 合并 / 拆分 / 旋转 / 解除密码
