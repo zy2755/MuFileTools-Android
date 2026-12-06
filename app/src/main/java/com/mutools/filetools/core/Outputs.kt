@@ -29,17 +29,27 @@ object Outputs {
         else -> "application/octet-stream"
     }
 
-    /** 目录内重名时自动追加 (1)、(2)…（桌面版默认 rename 策略）。 */
+    /**
+     * 目录内重名时自动追加 (1)、(2)…（桌面版默认 rename 策略）。
+     *
+     * 比对时忽略空格：系统「另存为」遇到同名会自己生成「表 (1).xlsx」（带空格），
+     * 我们的规则是「表(1).xlsx」。只按精确名比的话两者会并存成两个看着一样的文件。
+     * 目录里有多少文件就 list 一次，够快；生成候选取第一个空位。
+     */
     fun uniqueIn(dir: DocumentFile, name: String): DocumentFile? {
-        if (dir.findFile(name) == null) return dir.createFile(mimeOf(name), name)
+        val existing = HashSet<String>()
+        dir.listFiles().forEach { existing += squash(it.name ?: "") }
+        if (squash(name) !in existing) return dir.createFile(mimeOf(name), name)
         val stem = stem(name)
         val ext = name.substringAfterLast('.')
         for (i in 1..999) {
             val n = "$stem($i).$ext"
-            if (dir.findFile(n) == null) return dir.createFile(mimeOf(name), n)
+            if (squash(n) !in existing) return dir.createFile(mimeOf(name), n)
         }
         return null
     }
+
+    private fun squash(s: String): String = s.replace(" ", "")
 
     fun writeBytes(ctx: Context, uri: Uri, bytes: ByteArray) {
         ctx.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }

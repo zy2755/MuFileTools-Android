@@ -109,8 +109,7 @@
     <string name="sc_failed">转换失败：%1$s</string>
     <string name="sc_done_many">已转换 %1$d 个（失败 %2$d 个）</string>
     <string name="sc_cancelled">已取消，没留下未完成的文件</string>
-    <string name="sc_summary_files">共 %1$d 个文件</string>
-    <string name="sc_current">当前「%1$s」</string>
+    <string name="sc_summary_files">%1$d 个文件</string>
     <string name="sc_meta">%1$s · %2$s · 预览 %3$d 行</string>
     <string name="sc_meta_truncated">%1$s · %2$s · 预览 %3$d 行（还有更多）</string>
     <string name="sc_preview_more">只预览前 %1$d 行、前 %2$d 列，转换时会写入全部内容</string>
@@ -119,6 +118,8 @@
     <string name="sc_reading">正在读取「%1$s」…</string>
     <string name="sc_loading">读取中…</string>
     <string name="sc_bad_ext">%1$s 不是文本表格，只认 .csv / .tsv / .txt</string>
+    <string name="sc_bad_ext_many">%1$d 个文件不是文本表格，已跳过（只认 .csv / .tsv / .txt）</string>
+    <string name="sc_duplicate">这些文件已经在列表里了</string>
     <string name="sc_open_failed">打不开「%1$s」：%2$s</string>
     <string name="sc_removed">已移除「%1$s」</string>
     <string name="sc_remove_one">移除「%1$s」</string>

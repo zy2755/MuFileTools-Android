@@ -147,20 +147,31 @@ class SheetConvPage(
             return
         }
         val added = ArrayList<Item>()
+        // 一次勾一堆文件时，逐个 toast 会被互相盖掉，最后只剩一条 —— 先收集再汇总
+        val bad = ArrayList<String>()
+        var dup = 0
         for (uri in uris) {
             val name = nameOf(uri)
             val ext = name.substringAfterLast('.', "").lowercase()
             if (ext !in INPUT_EXTS) {
-                toast(fmt(R.string.sc_bad_ext, name))
+                bad += name
                 continue
             }
-            if (items.any { it.uri == uri }) continue
+            if (items.any { it.uri == uri }) {
+                dup++
+                continue
+            }
             runCatching {
                 activity.contentResolver.takePersistableUriPermission(
                     uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             }
             added += Item(uri, name)
+        }
+        when {
+            bad.size == 1 -> toast(fmt(R.string.sc_bad_ext, bad[0]))
+            bad.size > 1 -> toast(fmt(R.string.sc_bad_ext_many, bad.size))
+            added.isEmpty() && dup > 0 -> toast(getString(R.string.sc_duplicate))
         }
         if (added.isEmpty()) return
 
@@ -405,10 +416,11 @@ class SheetConvPage(
         binding.txtSheetHint.visibility = if (has) View.GONE else View.VISIBLE
 
         val current = selectedItem()
+        // 不再写「当前 xxx」：下面那张卡片已经高亮了当前文件，再写一遍只是把
+        // 有限的一行宽度挤爆（400dp 宽的机器上会从中间省略，看着像文件名坏了）。
         binding.txtSheetCount.text = when {
             !has -> ""
-            current != null -> fmt(R.string.sc_summary_files, items.size) + " · " +
-                fmt(R.string.sc_current, current.name)
+            current != null -> fmt(R.string.sc_summary_files, items.size) + " · " + current.name
             else -> fmt(R.string.sc_summary_files, items.size)
         }
         binding.txtSheetDir.text =
@@ -641,9 +653,35 @@ class SheetConvPage(
     fun save(state: Bundle) {
         state.putStringArray("sc_uris", items.map { it.uri.toString() }.toTypedArray())
         state.putStringArray("sc_names", items.map { it.name }.toTypedArray())
+        // 产物也要存。转屏会重建 Activity（manifest 没声明 configChanges），
+        // 只存文件列表的话，转回来「分享」按钮就没了 —— 文件其实还在，白丢一个入口。
+        state.putStringArray("sc_out_uris", lastOutputs.map { it.first.toString() }.toTypedArray())
+        state.putStringArray("sc_out_names", lastOutputs.map { it.second }.toTypedArray())
+        // 选项同理：编码、分隔符是用户手动挑过的，转个屏回默认太气人
+        state.putInt("sc_enc", binding.spinSheetEnc.selectedItemPosition)
+        state.putInt("sc_delim", binding.spinSheetDelim.selectedItemPosition)
+        state.putBoolean("sc_header", binding.chkSheetHeader.isChecked)
+        state.putBoolean("sc_infer", binding.chkSheetInfer.isChecked)
     }
 
     fun restore(state: Bundle) {
+        // 选项先回来：下面恢复 items 时会 reloadAll，让重读一次就用对的编码
+        state.getInt("sc_enc", -1).takeIf { it >= 0 }?.let { binding.spinSheetEnc.setSelection(it) }
+        state.getInt("sc_delim", -1).takeIf { it >= 0 }?.let { binding.spinSheetDelim.setSelection(it) }
+        if (state.containsKey("sc_header")) {
+            binding.chkSheetHeader.isChecked = state.getBoolean("sc_header")
+        }
+        if (state.containsKey("sc_infer")) {
+            binding.chkSheetInfer.isChecked = state.getBoolean("sc_infer")
+        }
+
+        val outUris = state.getStringArray("sc_out_uris")
+        if (!outUris.isNullOrEmpty()) {
+            val outNames = state.getStringArray("sc_out_names")
+            lastOutputs = outUris.mapIndexed { i, s -> Uri.parse(s) to (outNames?.getOrNull(i) ?: "") }
+            binding.btnShareSheet.visibility = View.VISIBLE
+        }
+
         val uris = state.getStringArray("sc_uris") ?: return
         if (uris.isEmpty()) return
         val names = state.getStringArray("sc_names")

@@ -28,7 +28,11 @@ object Sharing {
         val files = ArrayList<File>()
         items.forEachIndexed { i, (src, name) ->
             try {
-                val f = File(dir, "%03d_%s".format(i, Outputs.clean(name)))
+                // 每个文件独占一个子目录，文件名保持原样。
+                // 早先是 "%03d_%s" 直接拼在文件名前面防撞名，结果微信、QQ 收到的文件
+                // 叫「000_表.xlsx」—— 这个前缀会跟着文件一路传出去，看着像我们改了他的名字。
+                val slot = File(dir, "%03d".format(i)).apply { mkdirs() }
+                val f = File(slot, Outputs.clean(name))
                 val input = activity.contentResolver.openInputStream(src) ?: return@forEachIndexed
                 input.use { src2 -> f.outputStream().use { src2.copyTo(it, 64 * 1024) } }
                 if (f.length() > 0) files += f
