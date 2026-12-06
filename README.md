@@ -309,6 +309,7 @@ MuFileTools-Android/             ← 仓库根，同时也是 Gradle 根（没�
         CsvTable.kt               表格转换的读取层：编码嗅探、分隔符嗅探、RFC 4180 流式解析
         CsvInfer.kt               表格转换的类型判定：文本 / 数字 / 日期（与桌面版 coerce_cell 对齐）
         XlsxWriter.kt             表格转换的写入层：流式拼最小 OOXML，直出 xlsx（不引 POI）
+        SheetConvert.kt           表格转换的编排层：命名、进度、取消清理、写 SAF 目录 / 另存为
         OfficeTrim.kt             原文件导出：整包重写，摘掉未选中的幻灯片 / 工作表
         DocxToc.kt                Word 加目录：扫段落、预判级别、写 outlineLvl 与 TOC 域
         PdfOps.kt                 PDF 合并 / 拆分 / 旋转 / 解除密码

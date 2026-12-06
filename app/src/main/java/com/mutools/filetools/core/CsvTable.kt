@@ -321,7 +321,30 @@ internal class CsvSource(
     val encodingLabel: String get() = CsvEncoding.label(charset)
     val delimiterLabel: String get() = CsvTable.delimiterLabel(delimiter)
 
-    fun rows(): Sequence<List<String>> = CsvReader(opener(), charset, delimiter).rows()
+    /** 最近一次 [rows] 开出来的读取器，供 [close] 兜底。 */
+    private var active: CsvReader? = null
+
+    /**
+     * 再流一遍全表。每次调用都会先关掉上一次的流。
+     *
+     * 注意：Kotlin 的 `Sequence` 被中途放弃时（取消、命中行数上限），
+     * 生成器里的 `finally` **不会**执行，底层流会一直开着。
+     * 所以调用方必须在 try/finally 里调 [close]，别指望序列自己收尾。
+     */
+    @Synchronized
+    fun rows(): Sequence<List<String>> {
+        active?.let { runCatching { it.close() } }
+        val reader = CsvReader(opener(), charset, delimiter)
+        active = reader
+        return reader.rows()
+    }
+
+    /** 关掉当前正在读的流；重复调用无害。 */
+    @Synchronized
+    fun close() {
+        active?.let { runCatching { it.close() } }
+        active = null
+    }
 }
 
 /** 从 SAF 打开 CSV：先嗅编码/分隔符，再给一个可以反复流的源。 */
