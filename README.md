@@ -3,7 +3,7 @@
 桌面版 [MuFileTools](https://github.com/zy2755/MuFileTools) 的 Android 适配版：工具箱风格首页
 （分类标签 + 工具图标网格，点卡片进入工具子页），界面沿用同一套浅/深色配色与中文文案。
 
-现有 **五个工具**：页面提取 / PDF 工具箱 / Word 加目录 / 图片转 ICO / 图片批量处理。
+现有 **六个工具**：页面提取 / PDF 工具箱 / Word 加目录 / 表格转换 / 图片转 ICO / 图片批量处理。
 
 > 本仓库**只放安卓端**（Kotlin + Gradle，仓库根就是 Gradle 根）。
 > 桌面版（Python + PyQt，带 exe 打包脚本）在 [zy2755/MuFileTools](https://github.com/zy2755/MuFileTools)。
@@ -184,6 +184,23 @@ PDF 与 PPTX / XLSX / XLS 走同一个 `PageSource` 接口（`pageCount` / `labe
 - **已插过目录**：只改 `instrText` 里的收录层级，并给 `fldChar begin` 打 `w:dirty="true"`，
   位置一个字符不动，不会插出第二份。
 
+### 表格转换（CSV / TSV → XLSX）
+
+桌面版工具四的正向那半。Windows 上别人发来的 CSV 基本都是 GBK，手机上一打开就是乱码，
+所以这里先解决「读对」，再解决「转成真表格」。
+
+- **读对**：编码按 BOM → UTF-8 严格 → GB18030 判；分隔符拿 `,` `;` Tab `|` 各真切一遍，
+  挑「每行列数最整齐」的那个 —— 备注里带逗号骗不过它。解析是手写 RFC 4180 状态机，
+  `split(",")` 在「字段里带逗号 / 带换行 / `""` 当引号」这三种情况上必翻车。
+- **看见**：预览是真的按行列铺出来的迷你表格。编码或分隔符认错时，一眼就能看出来 ——
+  把原文 echo 一遍是看不出来的。
+- **写对**：手写最小 OOXML，`ZipOutputStream` 直出，不引 POI（APK 会涨 10MB+）。
+  文本走 `inlineStr`（sharedStrings 要把全文驻留内存去重，10 万行必 OOM），
+  数字写 `<v>`、日期写序列号 + `numFmt` —— 转出来的表能排序、能求和。
+- **保守识别**：前导零、16 位以上长数字、`+86…`、百分比、千分位一律留文本。
+  猜错一个，那列就再也排不了序，而且你从结果里看不出来。
+- **落盘**：选了输出目录就批量写（重名自动 `(1)(2)`）；没选目录、只转一个时走系统「另存为」。
+
 ### 图片批量处理
 
 - **格式**：保持原格式 / JPG / PNG / WEBP。GIF、BMP、HEIC 这类只能解码的，统一转 JPG。
@@ -323,6 +340,7 @@ MuFileTools-Android/             ← 仓库根，同时也是 Gradle 根（没�
         ExtractPage.kt            页面提取工具页（四种输入共用，支持导出原文件与分享）
         PdfToolPage.kt            PDF 工具箱工具页
         WordTocPage.kt            Word 加目录工具页（标题列表可点改级别）
+        SheetConvPage.kt          表格转换工具页（多选、识别结果、迷你表格预览、进度与取消）
         ImageBatchPage.kt         图片批量处理工具页
         IcoPage.kt                图片转 ICO 工具页
         PageAdapter.kt            缩略图网格（懒渲染 + LRU 缓存）
