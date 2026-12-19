@@ -113,6 +113,9 @@ class MainActivity : AppCompatActivity(), Host {
             }
             Prefs.setOutTree(this, uri.toString())
             extractPage?.onTreeChanged()
+            pdfToolPage?.onTreeChanged()
+            wordTocPage?.onTreeChanged()
+            imageBatchPage?.onTreeChanged()
             sheetConvPage?.onTreeChanged()
         }
     }

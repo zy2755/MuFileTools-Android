@@ -142,6 +142,51 @@
                         android:layout_weight="1" />
                 </LinearLayout>
 
+                <!-- 旋转预览：列表第 1 个文件的第 1 页，按所选角度转好 -->
+                <LinearLayout
+                    android:id="@+id/rowRotatePreview"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <FrameLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="220dp"
+                        android:background="@drawable/edit_bg"
+                        android:padding="8dp">
+
+                        <ImageView
+                            android:id="@+id/imgRotatePreview"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:contentDescription="@string/pdf_rotate_preview"
+                            android:scaleType="fitCenter"
+                            android:visibility="gone" />
+
+                        <TextView
+                            android:id="@+id/txtRotatePreviewHint"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center"
+                            android:gravity="center"
+                            android:text="@string/pdf_rotate_preview_empty"
+                            android:textColor="@color/muted"
+                            android:textSize="13sp" />
+                    </FrameLayout>
+
+                    <TextView
+                        android:id="@+id/txtRotatePreviewCaption"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:ellipsize="middle"
+                        android:singleLine="true"
+                        android:textColor="@color/muted"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
                 <!-- 解密码 -->
                 <LinearLayout
                     android:id="@+id/rowPassword"
@@ -172,6 +217,189 @@
                         android:textColor="@color/text"
                         android:textColorHint="@color/disabled_text"
                         android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/btnTogglePwd"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:paddingStart="10dp"
+                        android:paddingTop="8dp"
+                        android:paddingEnd="2dp"
+                        android:paddingBottom="8dp"
+                        android:text="@string/pdf_show_password"
+                        android:textColor="@color/accent"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <!-- 添加页码：位置与格式 -->
+                <LinearLayout
+                    android:id="@+id/rowPageNumber"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:minWidth="48dp"
+                            android:text="@string/pdf_number_pos"
+                            android:textColor="@color/muted" />
+
+                        <Spinner
+                            android:id="@+id/spinNumberPos"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:layout_weight="1" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:minWidth="48dp"
+                            android:text="@string/pdf_number_fmt"
+                            android:textColor="@color/muted" />
+
+                        <Spinner
+                            android:id="@+id/spinNumberFmt"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:layout_weight="1" />
+                    </LinearLayout>
+
+                    <!-- 起始页：前面的页不加页码，编号仍按文件真实页序 -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:minWidth="48dp"
+                            android:text="@string/pdf_number_start"
+                            android:textColor="@color/muted" />
+
+                        <EditText
+                            android:id="@+id/editNumberStart"
+                            android:layout_width="80dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:background="@drawable/edit_bg"
+                            android:importantForAutofill="no"
+                            android:inputType="number"
+                            android:padding="10dp"
+                            android:text="1"
+                            android:textColor="@color/text"
+                            android:textSize="13sp" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:layout_weight="1"
+                            android:gravity="end"
+                            android:text="@string/pdf_number_start_tip"
+                            android:textColor="@color/muted"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <!-- 页码预览：起始页按当前设置盖好页码的效果 -->
+                    <LinearLayout
+                        android:id="@+id/rowPageNumberPreview"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <FrameLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="220dp"
+                            android:background="@drawable/edit_bg"
+                            android:padding="8dp">
+
+                            <ImageView
+                                android:id="@+id/imgNumberPreview"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:contentDescription="@string/pdf_number_preview"
+                                android:scaleType="fitCenter"
+                                android:visibility="gone" />
+
+                            <TextView
+                                android:id="@+id/txtNumberPreviewHint"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_gravity="center"
+                                android:gravity="center"
+                                android:text="@string/pdf_number_preview_empty"
+                                android:textColor="@color/muted"
+                                android:textSize="13sp" />
+                        </FrameLayout>
+
+                        <TextView
+                            android:id="@+id/txtNumberPreviewCaption"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:ellipsize="middle"
+                            android:singleLine="true"
+                            android:textColor="@color/muted"
+                            android:textSize="12sp" />
+
+                        <!-- 页码局部放大，看清字号与贴边效果 -->
+                        <LinearLayout
+                            android:id="@+id/rowNumberZoom"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="@string/pdf_number_zoom"
+                                android:textColor="@color/muted"
+                                android:textSize="12sp" />
+
+                            <FrameLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="72dp"
+                                android:layout_marginTop="4dp"
+                                android:background="@drawable/edit_bg"
+                                android:padding="4dp">
+
+                                <ImageView
+                                    android:id="@+id/imgNumberZoom"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
+                                    android:contentDescription="@string/pdf_number_zoom"
+                                    android:scaleType="fitCenter" />
+                            </FrameLayout>
+                        </LinearLayout>
+                    </LinearLayout>
                 </LinearLayout>
 
                 <LinearLayout

@@ -43,6 +43,16 @@ class PdfDoc(private val context: Context, val uri: Uri) : PageSource {
         }
     }
 
+    /** 按显示方向（已含页面 /Rotate）的页面宽高，单位 pt，用于预览按比例盖页码。 */
+    fun pageSize(index: Int): Pair<Float, Float> = synchronized(lock) {
+        val page = renderer.openPage(index)
+        try {
+            page.width.toFloat() to page.height.toFloat()
+        } finally {
+            page.close()
+        }
+    }
+
     /** 按 DPI 渲染一页（PDF 页面单位是 1/72 英寸），白底，用于导出。 */
     override fun renderPageDpi(index: Int, dpi: Int): Bitmap = synchronized(lock) {
         val page = renderer.openPage(index)

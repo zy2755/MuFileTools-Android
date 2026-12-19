@@ -21,7 +21,23 @@
         <item>合并为一个 PDF</item>
         <item>按页数拆分</item>
         <item>旋转页面</item>
-        <item>解除密码</item>
+        <item>加密 PDF</item>
+        <item>移除加密</item>
+        <item>添加页码</item>
+    </string-array>
+
+    <!-- 页码位置 / 格式：顺序与 PdfOps.NumberPos / NumberStyle 一一对应 -->
+    <string-array name="pdf_number_pos">
+        <item>底部居中</item>
+        <item>底部右侧</item>
+        <item>顶部居中</item>
+        <item>顶部右侧</item>
+    </string-array>
+
+    <string-array name="pdf_number_fmt">
+        <item>当前页 / 总页数</item>
+        <item>仅当前页</item>
+        <item>- 当前页 -</item>
     </string-array>
 
     <string-array name="pdf_rotate">

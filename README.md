@@ -5,7 +5,7 @@
 
 现有 **六个工具**：页面提取 / PDF 工具箱 / Word 加目录 / 表格转换 / 图片转 ICO / 图片批量处理。
 
-最新安装包：[Releases · v1.5.0](https://github.com/zy2755/MuFileTools-Android/releases/latest)
+最新安装包：[Releases · v1.5.1](https://github.com/zy2755/MuFileTools-Android/releases/latest)
 
 > 本仓库**只放安卓端**（Kotlin + Gradle，仓库根就是 Gradle 根）。
 > 桌面版（Python + PyQt，带 exe 打包脚本）在 [zy2755/MuFileTools](https://github.com/zy2755/MuFileTools)。
@@ -13,7 +13,7 @@
 
 - **应用名**：小睦文件转换器
 - **包名**：`com.mutools.filetools`
-- **版本**：1.5.0（versionCode 9）
+- **版本**：1.5.1（versionCode 10）
 - **系统要求**：Android 8.0（API 26）及以上
 - **离线应用**：不申请任何权限、不联网，文件进出全部走系统选择器（SAF / 相册）
 - **界面适配**：已处理 Android 15 强制 edge-to-edge（标题栏不顶状态栏、键盘不遮输入框）
@@ -23,11 +23,21 @@
 ## 安装
 
 1. 到 [Releases](https://github.com/zy2755/MuFileTools-Android/releases/latest) 下载
-   `MuFileTools-v1.5.0-android.apk`，传到手机（微信/QQ/数据线均可）；
+   `MuFileTools-v1.5.1-android.apk`，传到手机（微信/QQ/数据线均可）；
    —— 包本身不进仓库（`.gitignore` 排除了 `dist_android/`），想自己打一份见下面「构建」一节；
 2. 点开安装。系统可能提示「未知来源应用」，允许一次即可；
 3. 打开后：首页用分类标签筛选工具，点卡片进入工具子页，左上角「←」或系统返回键回首页；
    右上角按钮循环切换 **跟随系统 → 浅色 → 深色** 外观。
+
+> **v1.5.1 把「PDF 工具箱」补齐到六件操作，全部离线完成。**
+>
+> - **加密 PDF / 移除加密**：AES-256 加密后另存一份，一个密码同时作打开密码和权限密码；
+>   「移除加密」现在能正常添加需要打开密码的 PDF（不再卡在读不出页数），输入密码另存无保护副本。
+> - **旋转预览**：选「旋转页面」时实时预览列表第 1 个文件的第 1 页按当前角度转好的效果。
+> - **添加页码**：位置（底部 / 顶部 × 居中 / 右侧）、格式（`1 / N`、仅当前页、`- 1 -`）、
+>   起始页可选；预览显示整页效果并带一条页码局部放大，正式写入 12pt 矢量页码（不嵌字体）。
+> - **修复**：选完输出目录后，PDF 工具箱 / Word 加目录 / 图片批量处理页面仍显示「未选择」的问题。
+> - 旋转 / 拆分 / 加密等整份重写会带来一些结构体积开销（如 700K → 900K），画质与矢量内容不受影响。
 
 > **v1.5.0 把「表格转换」做成双向：XLSX 也能转回 CSV。**
 >
@@ -173,14 +183,18 @@ PDF 与 PPTX / XLSX / XLS 走同一个 `PageSource` 接口（`pageCount` / `labe
 
 ### PDF 工具箱
 
-四件日常操作，全部落在 pdfbox 的结构层，不解码、不重绘：
+六件日常操作，全部落在 pdfbox 的结构层，不解码、不重绘：
 
 | 操作 | 做法 |
 | --- | --- |
 | 合并 | `PDFMergerUtility`。每份先落到 cacheDir 临时文件再 `addSource(File)` —— `addSource(InputStream)` 会把整份读进内存，几份几十 MB 叠起来容易 OOM |
 | 按页数拆分 | `Splitter().setSplitAtPage(n)`，输出名带页码范围（`sample_1-2.pdf`），写完立刻关掉那一份 |
-| 旋转 | 逐页 `rotation += 角度`（叠在当前角度上，转错可以反向转回来） |
-| 解除密码 | `PDDocument.load(ins, password)` + `isAllSecurityToBeRemoved = true`，原文件不动 |
+| 旋转 | 逐页 `rotation += 角度`（叠在当前角度上，转错可以反向转回来）；界面用 `PdfRenderer` 预览列表第 1 个文件的第 1 页，改角度实时重绘 |
+| 加密 | `StandardProtectionPolicy` + `AccessPermission`，AES-256；密码同时作为打开密码和权限密码，原文件不动 |
+| 移除加密 | `PDDocument.load(ins, password)` + `isAllSecurityToBeRemoved = true`，原文件不动 |
+| 添加页码 | `PDPageContentStream` 追加内容流，用标准 14 字体 Helvetica 画 12pt 的 `1 / N` 等页码（不嵌字体、矢量可选中）；可选起始页（前面的页不加）、位置与格式；界面用 `PdfRenderer` 预览起始页并画出页码，下方另有一条页码区域局部放大；按页面显示方向反算 `/Rotate` 与 CropBox，横倒的页面页码也是正的 |
+
+需要打开密码的 PDF 也能先加进列表（标成「已加密」），再选「移除加密」输入密码处理。
 
 ### Word 加目录
 
@@ -367,7 +381,7 @@ MuFileTools-Android/             ← 仓库根，同时也是 Gradle 根（没�
         SheetConvert.kt           表格转换的编排层：命名、进度、取消清理、写 SAF 目录 / 另存为
         OfficeTrim.kt             原文件导出：整包重写，摘掉未选中的幻灯片 / 工作表
         DocxToc.kt                Word 加目录：扫段落、预判级别、写 outlineLvl 与 TOC 域
-        PdfOps.kt                 PDF 合并 / 拆分 / 旋转 / 解除密码
+        PdfOps.kt                 PDF 合并 / 拆分 / 旋转 / 加密 / 移除加密 / 添加页码
         ImageBatch.kt             图片批量：格式转换、降采样压体积、改尺寸
         Sharing.kt                导出结果的分享通道（FileProvider + cache 副本）
         IcoCore.kt                ICO 位图算法（对应桌面版 core/iconizer.py）
