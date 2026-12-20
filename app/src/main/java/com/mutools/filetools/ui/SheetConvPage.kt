@@ -1,7 +1,7 @@
 package com.mutools.filetools.ui
 
 import android.content.Intent
-import android.graphics.Color
+import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
@@ -10,8 +10,8 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -84,6 +84,11 @@ class SheetConvPage(
     private var job: Job? = null
     private var loadJob: Job? = null
     private var lastOutputs: List<Pair<Uri, String>> = emptyList()
+    private var lastResultMsg = ""
+
+    private val resultSheet by lazy {
+        ResultSheet(activity, binding.resultSheet) { items -> shareItems(items) }
+    }
 
     /** 当前选项区在按哪个方向显示。决定编码/分隔符下拉里各位置的含义。 */
     private var dirMode = SheetConvert.Dir.CSV2XLSX
@@ -93,9 +98,6 @@ class SheetConvPage(
     private var delimIn = "auto"
     private var encOut = CsvOut.ENC_BOM
     private var delimOut = ','
-
-    /** >0 表示正在程序性地改下拉，别再当成"用户手选"去触发重读。 */
-    private var suppress = 0
 
     init {
         container.addView(binding.root)
@@ -116,52 +118,8 @@ class SheetConvPage(
 
     private fun setup() {
         binding.btnPickCsv.setOnClickListener { host.pickCsv() }
-        binding.btnSheetClear.setOnClickListener { clearAll() }
         binding.btnPickDirSheet.setOnClickListener { host.pickTree() }
         binding.btnSheetRun.setOnClickListener { start() }
-        binding.btnShareSheet.setOnClickListener { share() }
-
-        // 换编码/分隔符就重读一遍：这两项猜错了，预览会立刻变成一堆乱码或一整列
-        val watcher = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: AdapterView<*>?, v: View?, position: Int, id: Long) {
-                if (suppress > 0) return              // 是我们在换方向，不是用户在选
-                if (dirMode == SheetConvert.Dir.CSV2XLSX) {
-                    when (p?.id) {
-                        R.id.spinSheetEnc -> encIn = when (position) {
-                            1 -> CsvEncoding.UTF8
-                            2 -> CsvEncoding.GB18030
-                            else -> CsvEncoding.AUTO
-                        }
-                        R.id.spinSheetDelim -> delimIn = when (position) {
-                            1 -> ","
-                            2 -> "\t"
-                            3 -> ";"
-                            4 -> "|"
-                            else -> "auto"
-                        }
-                    }
-                } else {
-                    when (p?.id) {
-                        R.id.spinSheetEnc -> encOut = when (position) {
-                            1 -> CsvOut.ENC_UTF8
-                            2 -> CsvOut.ENC_GB
-                            else -> CsvOut.ENC_BOM
-                        }
-                        R.id.spinSheetDelim -> delimOut = when (position) {
-                            1 -> '\t'
-                            2 -> ';'
-                            3 -> '|'
-                            else -> ','
-                        }
-                    }
-                }
-                if (items.isNotEmpty() && !running) reloadAll()
-            }
-
-            override fun onNothingSelected(p: AdapterView<*>?) {}
-        }
-        binding.spinSheetEnc.onItemSelectedListener = watcher
-        binding.spinSheetDelim.onItemSelectedListener = watcher
 
         applyDir(SheetConvert.Dir.CSV2XLSX, force = true)
         onTreeChanged()
@@ -169,35 +127,58 @@ class SheetConvPage(
     }
 
     /**
-     * 把选项区切到某个方向。
-     *
-     * 两件事容易踩：① 换 adapter 会触发 `onItemSelected`，必须先用 [suppress] 压住，
-     * 否则用户选的 GBK 会被"重建后的第 0 项"悄悄冲掉；② 正向的「自动识别」在反向
-     * 没有对应项，所以两套数组是分开的，位置含义也不一样。
+     * 把选项区切到某个方向。正向的「自动识别」在反向没有对应项，
+     * 所以两套数组分开，位置含义也不一样。
      */
     private fun applyDir(dir: SheetConvert.Dir, force: Boolean = false) {
         if (!force && dirMode == dir) return
-
-        suppress++
         dirMode = dir
         val csvSrc = dir == SheetConvert.Dir.CSV2XLSX
 
-        binding.spinSheetEnc.adapter = ArrayAdapter(
-            activity, android.R.layout.simple_spinner_item,
-            activity.resources.getStringArray(if (csvSrc) R.array.sc_encodings else R.array.sc_enc_out)
-        ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+        buildChipRow(
+            binding.listSheetEnc,
+            activity.resources.getStringArray(if (csvSrc) R.array.sc_encodings else R.array.sc_enc_out),
+            if (csvSrc) encInPos() else encOutPos(),
+        ) { position ->
+            if (dirMode == SheetConvert.Dir.CSV2XLSX) {
+                encIn = when (position) {
+                    1 -> CsvEncoding.UTF8
+                    2 -> CsvEncoding.GB18030
+                    else -> CsvEncoding.AUTO
+                }
+            } else {
+                encOut = when (position) {
+                    1 -> CsvOut.ENC_UTF8
+                    2 -> CsvOut.ENC_GB
+                    else -> CsvOut.ENC_BOM
+                }
+            }
+            if (items.isNotEmpty() && !running) reloadAll()
+        }
 
-        binding.spinSheetDelim.adapter = ArrayAdapter(
-            activity, android.R.layout.simple_spinner_item,
-            activity.resources.getStringArray(if (csvSrc) R.array.sc_delims else R.array.sc_delims_out)
-        ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-
-        binding.spinSheetEnc.setSelection(
-            if (csvSrc) encInPos() else encOutPos()
-        )
-        binding.spinSheetDelim.setSelection(
-            if (csvSrc) delimInPos() else delimOutPos()
-        )
+        buildChipRow(
+            binding.listSheetDelim,
+            activity.resources.getStringArray(if (csvSrc) R.array.sc_delims else R.array.sc_delims_out),
+            if (csvSrc) delimInPos() else delimOutPos(),
+        ) { position ->
+            if (dirMode == SheetConvert.Dir.CSV2XLSX) {
+                delimIn = when (position) {
+                    1 -> ","
+                    2 -> "\t"
+                    3 -> ";"
+                    4 -> "|"
+                    else -> "auto"
+                }
+            } else {
+                delimOut = when (position) {
+                    1 -> '\t'
+                    2 -> ';'
+                    3 -> '|'
+                    else -> ','
+                }
+            }
+            if (items.isNotEmpty() && !running) reloadAll()
+        }
 
         binding.lblSheetEnc.text = getString(if (csvSrc) R.string.sc_enc else R.string.sc_enc_out)
         binding.lblSheetDelim.text = getString(if (csvSrc) R.string.sc_delim else R.string.sc_delim_out)
@@ -208,9 +189,36 @@ class SheetConvPage(
         binding.chkSheetMulti.visibility = if (csvSrc) View.GONE else View.VISIBLE
 
         binding.btnSheetRun.text = getString(if (csvSrc) R.string.sc_run else R.string.sc_run_csv)
+    }
 
-        // setSelection 的回调排在消息队列里，下一帧再解锁
-        binding.spinSheetEnc.post { if (suppress > 0) suppress-- }
+    private fun buildChipRow(
+        container: LinearLayout,
+        labels: Array<String>,
+        selected: Int,
+        onPick: (Int) -> Unit,
+    ) {
+        container.removeAllViews()
+        labels.forEachIndexed { i, label ->
+            container.addView(TextView(activity).apply {
+                text = label
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setTextColor(ContextCompat.getColorStateList(activity, R.color.seg_text))
+                background = ContextCompat.getDrawable(activity, R.drawable.bg_seg_button)
+                setPadding(dp(12), 0, dp(12), 0)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)
+                ).apply { marginEnd = dp(6) }
+                isSelected = i == selected
+                isClickable = true
+                setOnClickListener {
+                    for (k in 0 until container.childCount) {
+                        container.getChildAt(k).isSelected = k == i
+                    }
+                    onPick(i)
+                }
+            })
+        }
     }
 
     private fun encInPos() = when (encIn) {
@@ -240,11 +248,16 @@ class SheetConvPage(
         else -> 0
     }
 
+    private fun outDirName(): String? = Prefs.outTree(activity)?.let {
+        runCatching { DocumentFile.fromTreeUri(activity, Uri.parse(it))?.name }.getOrNull()
+    }
+
     fun onTreeChanged() {
-        val name = Prefs.outTree(activity)?.let {
-            runCatching { DocumentFile.fromTreeUri(activity, Uri.parse(it))?.name }.getOrNull()
-        }
-        binding.txtSheetOutDir.text = name ?: getString(R.string.not_chosen)
+        binding.txtSheetOutDir.text = outDirName() ?: getString(R.string.not_chosen)
+    }
+
+    fun clearDocs() {
+        clearAll()
     }
 
     // ------------------------------------------------------------ 加 / 删文件
@@ -318,7 +331,8 @@ class SheetConvPage(
     /** 上次转换的产物只对当时的文件有意义，列表一改就该收起分享入口。 */
     private fun clearLastOutput() {
         lastOutputs = emptyList()
-        binding.btnShareSheet.visibility = View.GONE
+        lastResultMsg = ""
+        resultSheet.dismiss()
     }
 
     private fun removeAt(index: Int) {
@@ -409,27 +423,42 @@ class SheetConvPage(
             setPadding(dp(8), dp(8), dp(4), dp(8))
             isClickable = true
             isFocusable = true
-            setBackgroundColor(
-                if (index == selected) ContextCompat.getColor(activity, R.color.selected_bg)
-                else Color.TRANSPARENT
-            )
+            background = ContextCompat.getDrawable(activity, R.drawable.bg_seg_button)
+            isSelected = index == selected
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { if (index > 0) topMargin = dp(6) }
         }
+
+        val iconWrap = FrameLayout(activity).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+            background = ContextCompat.getDrawable(activity, R.drawable.bg_tile_small)
+            backgroundTintList =
+                ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.tile_green_soft))
+        }
+        iconWrap.addView(ImageView(activity).apply {
+            setImageResource(R.drawable.ic_file)
+            imageTintList = ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.tile_green))
+            layoutParams = FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER)
+        })
+        row.addView(iconWrap)
 
         val column = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { marginStart = dp(10) }
         }
 
         val name = TextView(activity).apply {
             text = item.name
-            textSize = 13f
+            textSize = 14f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.MIDDLE
             setTextColor(ContextCompat.getColor(activity, R.color.text))
         }
         val meta = TextView(activity).apply {
             text = metaOf(item)
-            textSize = 11f
+            textSize = 12f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(
@@ -441,10 +470,10 @@ class SheetConvPage(
 
         val remove = TextView(activity).apply {
             text = "✕"
-            textSize = 15f
+            textSize = 16f
             gravity = Gravity.CENTER
-            setPadding(dp(10), dp(6), dp(10), dp(6))
-            setTextColor(ContextCompat.getColor(activity, R.color.disabled_text))
+            setTextColor(ContextCompat.getColor(activity, R.color.muted))
+            layoutParams = LinearLayout.LayoutParams(dp(30), dp(30))
             contentDescription = fmt(R.string.sc_remove_one, item.name)
             setOnClickListener { removeAt(index) }
         }
@@ -686,9 +715,9 @@ class SheetConvPage(
     private fun beginRun(total: Int) {
         running = true
         cancelFlag = false
+        resultSheet.dismiss()
         binding.btnSheetRun.text = getString(R.string.sc_cancel)
         binding.btnSheetRun.isEnabled = true
-        binding.btnShareSheet.visibility = View.GONE
         binding.progressSheet.visibility = View.VISIBLE
         binding.progressSheet.isIndeterminate = true
         binding.txtSheetProgress.visibility = View.VISIBLE
@@ -715,14 +744,18 @@ class SheetConvPage(
         val ok = outcomes.filter { it.ok }
         val bad = outcomes.filter { !it.ok }
         lastOutputs = ok.mapNotNull { o -> o.uri?.let { it to o.outName } }
-        binding.btnShareSheet.visibility =
-            if (lastOutputs.isNotEmpty()) View.VISIBLE else View.GONE
 
-        when {
-            outcomes.isEmpty() -> toast(getString(R.string.sc_cancelled))
-            ok.size == 1 && bad.isEmpty() -> toast(fmt(R.string.sc_done_one, ok[0].outName))
-            ok.isNotEmpty() -> toast(fmt(R.string.sc_done_many, ok.size, bad.size))
-            else -> toast(fmt(R.string.sc_failed, bad.first().error ?: ""))
+        val msg = when {
+            outcomes.isEmpty() -> getString(R.string.sc_cancelled)
+            ok.size == 1 && bad.isEmpty() -> fmt(R.string.sc_done_one, ok[0].outName)
+            ok.isNotEmpty() -> fmt(R.string.sc_done_many, ok.size, bad.size)
+            else -> fmt(R.string.sc_failed, bad.first().error ?: "")
+        }
+        if (lastOutputs.isNotEmpty()) {
+            lastResultMsg = msg
+            resultSheet.show(msg, lastOutputs, outDirName())
+        } else {
+            toast(msg)
         }
 
         // 只有"顺利一个不差"才不打扰；有问题、有警告、或被取消时给一份清单
@@ -757,22 +790,25 @@ class SheetConvPage(
             .show()
     }
 
-    private fun share() {
-        val outs = lastOutputs
-        if (outs.isEmpty() || !Sharing.share(activity, outs, Outputs.mimeOf(outs.first().second))) {
+    private fun shareItems(items: List<Pair<Uri, String>>) {
+        if (items.isEmpty() || !Sharing.share(activity, items, Outputs.mimeOf(items.first().second))) {
             toast(getString(R.string.share_failed))
         }
     }
 
     private fun setInputsEnabled(on: Boolean) {
         binding.btnPickCsv.isEnabled = on
-        binding.btnSheetClear.isEnabled = on
-        binding.spinSheetEnc.isEnabled = on
-        binding.spinSheetDelim.isEnabled = on
         binding.chkSheetHeader.isEnabled = on
         binding.chkSheetInfer.isEnabled = on
         binding.chkSheetMulti.isEnabled = on
         binding.btnPickDirSheet.isEnabled = on
+        listOf(binding.listSheetEnc, binding.listSheetDelim).forEach { row ->
+            for (i in 0 until row.childCount) {
+                val v = row.getChildAt(i)
+                v.isEnabled = on
+                v.alpha = if (on) 1f else 0.45f
+            }
+        }
     }
 
     // ------------------------------------------------------------ 工具
@@ -793,36 +829,47 @@ class SheetConvPage(
 
     // ------------------------------------------------------------ 状态
 
+    fun dismissResult(): Boolean = resultSheet.dismiss()
+
     fun save(state: Bundle) {
         state.putStringArray("sc_uris", items.map { it.uri.toString() }.toTypedArray())
         state.putStringArray("sc_names", items.map { it.name }.toTypedArray())
         // 产物也要存。转屏会重建 Activity（manifest 没声明 configChanges），
-        // 只存文件列表的话，转回来「分享」按钮就没了 —— 文件其实还在，白丢一个入口。
+        // 只存文件列表的话，转回来结果面板就没了 —— 文件其实还在。
         state.putStringArray("sc_out_uris", lastOutputs.map { it.first.toString() }.toTypedArray())
         state.putStringArray("sc_out_names", lastOutputs.map { it.second }.toTypedArray())
+        state.putString("sc_out_msg", lastResultMsg)
         // 选项同理：编码、分隔符是用户手动挑过的，转个屏回默认太气人
-        state.putInt("sc_enc", binding.spinSheetEnc.selectedItemPosition)
-        state.putInt("sc_delim", binding.spinSheetDelim.selectedItemPosition)
+        state.putString("sc_enc_in", encIn)
+        state.putString("sc_delim_in", delimIn)
+        state.putString("sc_enc_out", encOut)
+        state.putString("sc_delim_out", delimOut.toString())
         state.putBoolean("sc_header", binding.chkSheetHeader.isChecked)
         state.putBoolean("sc_infer", binding.chkSheetInfer.isChecked)
+        state.putBoolean("sc_multi", binding.chkSheetMulti.isChecked)
     }
 
     fun restore(state: Bundle) {
-        // 选项先回来：下面恢复 items 时会 reloadAll，让重读一次就用对的编码
-        state.getInt("sc_enc", -1).takeIf { it >= 0 }?.let { binding.spinSheetEnc.setSelection(it) }
-        state.getInt("sc_delim", -1).takeIf { it >= 0 }?.let { binding.spinSheetDelim.setSelection(it) }
+        state.getString("sc_enc_in")?.let { encIn = it }
+        state.getString("sc_delim_in")?.let { delimIn = it }
+        state.getString("sc_enc_out")?.let { encOut = it }
+        state.getString("sc_delim_out")?.firstOrNull()?.let { delimOut = it }
         if (state.containsKey("sc_header")) {
             binding.chkSheetHeader.isChecked = state.getBoolean("sc_header")
         }
         if (state.containsKey("sc_infer")) {
             binding.chkSheetInfer.isChecked = state.getBoolean("sc_infer")
         }
+        if (state.containsKey("sc_multi")) {
+            binding.chkSheetMulti.isChecked = state.getBoolean("sc_multi")
+        }
 
         val outUris = state.getStringArray("sc_out_uris")
         if (!outUris.isNullOrEmpty()) {
             val outNames = state.getStringArray("sc_out_names")
             lastOutputs = outUris.mapIndexed { i, s -> Uri.parse(s) to (outNames?.getOrNull(i) ?: "") }
-            binding.btnShareSheet.visibility = View.VISIBLE
+            lastResultMsg = state.getString("sc_out_msg") ?: ""
+            resultSheet.show(lastResultMsg, lastOutputs, outDirName())
         }
 
         val uris = state.getStringArray("sc_uris") ?: return
@@ -838,6 +885,7 @@ class SheetConvPage(
     }
 
     fun close() {
+        resultSheet.dismiss()
         job?.cancel()
         loadJob?.cancel()
         items.forEach { it.source?.close() }

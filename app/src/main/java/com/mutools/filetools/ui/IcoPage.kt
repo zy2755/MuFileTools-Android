@@ -8,10 +8,12 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import com.mutools.filetools.Host
+import com.mutools.filetools.R
 import com.mutools.filetools.core.IcoCore
 import com.mutools.filetools.core.IcoEncoder
 import com.mutools.filetools.core.ImageOps
 import com.mutools.filetools.core.Outputs
+import com.mutools.filetools.core.Sharing
 import com.mutools.filetools.databinding.IcoPageBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -34,6 +36,13 @@ class IcoPage(
     private var pct = 0
     private var sourceName: String? = null
     private var sourceUri: Uri? = null   // 主题切换重建后重新解码用
+    private val resultSheet by lazy {
+        ResultSheet(activity, binding.resultSheet) { items ->
+            if (!Sharing.share(activity, items, Outputs.mimeOf(items.first().second))) {
+                toast(activity.getString(R.string.share_failed))
+            }
+        }
+    }
 
     private val exec = Executors.newSingleThreadExecutor()
     private val pending = AtomicBoolean(false)
@@ -44,8 +53,12 @@ class IcoPage(
         container.addView(binding.root)
         binding.btnPickImage.setOnClickListener { host.pickImage() }
         binding.btnPickFile.setOnClickListener { host.pickImageFile() }
+        // 还没选图时没有可预览的内容，先禁用圆角与裁剪，避免滑杆能拖动但画面/百分比无反馈
+        binding.sliderRound.isEnabled = false
+        binding.chkCrop.isEnabled = false
         binding.sliderRound.addOnChangeListener { _, value, _ ->
             pct = value.toInt()
+            binding.txtPct.text = "$pct%"
             refresh()
         }
         binding.chkCrop.setOnCheckedChangeListener { _, crop ->
@@ -83,6 +96,11 @@ class IcoPage(
                     src = b
                     sourceName = nameOf(uri)
                     binding.txtImageName.text = sourceName
+                    binding.txtImageName.setTextColor(
+                        androidx.core.content.ContextCompat.getColor(activity, R.color.text)
+                    )
+                    binding.sliderRound.isEnabled = true
+                    binding.chkCrop.isEnabled = true
                     square = IcoCore.toSquare(b, binding.chkCrop.isChecked)
                     refresh()
                 }
@@ -167,6 +185,7 @@ class IcoPage(
             return
         }
         binding.btnExportIco.isEnabled = false
+        resultSheet.dismiss()
         exec.execute {
             try {
                 val frames = IcoCore.buildFrames(s, pct.toFloat())
@@ -178,8 +197,13 @@ class IcoPage(
                         if (uri == null) return@launchCreate
                         activity.lifecycleScope.launch(Dispatchers.IO) {
                             Outputs.writeBytes(activity, uri, bytes)
+                            val realName = nameOf(uri).takeIf { it.isNotBlank() } ?: "$stem.ico"
                             withContext(Dispatchers.Main) {
-                                toast("已导出 ICO（七档尺寸）")
+                                resultSheet.show(
+                                    activity.getString(R.string.ico_done),
+                                    listOf(uri to realName),
+                                    null,
+                                )
                             }
                         }
                     }
@@ -206,10 +230,14 @@ class IcoPage(
             onImagePicked(Uri.parse(uri))
         } else {
             binding.sliderRound.value = pct.coerceIn(0, 50).toFloat()
+            binding.txtPct.text = "$pct%"
         }
     }
 
+    fun dismissResult(): Boolean = resultSheet.dismiss()
+
     fun close() {
+        resultSheet.dismiss()
         exec.shutdownNow()
     }
 }

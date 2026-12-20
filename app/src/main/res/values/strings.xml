@@ -21,8 +21,9 @@
     <string name="center_crop">居中裁剪</string>
     <string name="pick_image">选择图片…</string>
     <string name="export_ico">导出 ICO…</string>
-    <string name="ico_hint">导出的 .ico 包含 256 / 128 / 64 / 48 / 32 / 24 / 16 七档尺寸，可直接用作 Windows 图标</string>
-    <string name="office_note">支持 PDF（按页）、PPTX（按幻灯片）、XLSX / XLS（按工作表）。PPT / Excel 由本机直接解析渲染，不需要装 Office；旧版 .ppt 请先另存为 .pptx。Word 的分页要靠排版引擎算，这里不做 —— 但首页的「Word 加目录」可以直接处理 .docx。导出格式里还能选「PPTX / XLSX 原文件」，只摘掉没选中的页 / 表，母版、动画、公式全都留着，拿到手能继续编辑。</string>
+    <string name="note_title">说明</string>
+    <string name="ico_hint">• 导出的 .ico 包含 256 / 128 / 64 / 48 / 32 / 24 / 16 七档尺寸，可直接用作 Windows 图标。\n• 原图不会被修改，导出文件单独保存。</string>
+    <string name="office_note">• 支持 PDF（按页）、PPTX（按幻灯片）、XLSX / XLS（按工作表），本机解析，不需要安装 Office。\n• 旧版 .ppt 请先另存为 .pptx；Word 分页暂不支持，Word 文档可用首页的「Word 加目录」处理。\n• 选「PPTX / XLSX 原文件」只摘掉没选中的页或表，母版、动画、公式都会保留，可继续编辑。</string>
     <string name="empty_pdf_hint">点击「添加文件」选择 PDF / PPTX / XLSX / XLS，勾选需要的内容后开始导出</string>
     <string name="no_page">无页面</string>
     <string name="section_common">常用工具</string>
@@ -31,14 +32,51 @@
     <string name="theme_button_light">☀ 浅色</string>
     <string name="theme_button_system">◐ 跟随</string>
 
+    <!-- 首页 -->
+    <string name="home_subtitle">6 个工具 · 本机离线处理</string>
+    <string name="tab_all">全部</string>
+    <string name="tab_images">图片处理</string>
+    <string name="tab_docs">文档处理</string>
+    <string name="home_trust_title">文件只在本机处理</string>
+    <string name="home_trust_sub">不联网 · 不申请权限 · 进出走系统选择器</string>
+
+    <!-- 公共 -->
+    <string name="pdf_preview_title">预览</string>
+    <string name="optional_hint">（可选）</string>
+
+    <!-- 页面提取 -->
+    <string name="extract_content">选择内容</string>
+    <string name="extract_merge_label">导出方式</string>
+
+    <!-- Word 加目录 -->
+    <string name="wt_document">文档</string>
+    <string name="wt_pick_short">选择文档</string>
+    <string name="wt_no_file">还没有选择 Word 文档</string>
+    <string name="wt_headings">标题</string>
+
+    <!-- 图片批量处理 -->
+    <string name="ib_files">图片</string>
+    <string name="ib_processing">正在处理…</string>
+
+    <!-- 图片转 ICO -->
+    <string name="ico_source">图片来源</string>
+    <string name="ico_no_image">还没有选择图片</string>
+    <string name="ico_done">已导出 ICO（七档尺寸）</string>
+
     <!-- PDF 工具箱 -->
     <string name="tool_pdf">PDF 工具箱</string>
     <string name="pdf_tool_hint">点「添加」选择 PDF，可以加多个。\n合并时按下面列表的顺序拼接</string>
     <string name="pdf_operation">操作</string>
+    <string name="pdf_files">文件</string>
+    <string name="pdf_add_short">+ 添加</string>
+    <string name="pdf_options">选项</string>
     <string name="pdf_pages_per_file">每份页数</string>
+    <string name="pdf_split_hint">文件名带页码范围，例如 合同模板_1-2.pdf</string>
+    <string name="pdf_merge_hint">按列表顺序拼接成一个 PDF。顺序不对，用列表右侧的上下箭头调整。</string>
     <string name="pdf_angle">旋转角度</string>
     <string name="pdf_rotate_preview">旋转预览</string>
-    <string name="pdf_rotate_preview_caption">预览：%1$s 第 1 页 · %2$s</string>
+    <string name="pdf_rotate_preview_caption">预览：第 1 页 · 在当前角度上顺时针再转 %1$s</string>
+    <string name="pdf_rotate_preview_hint">所有文件的所有页都会转；转错了可以反向再转回来。</string>
     <string name="pdf_rotate_preview_empty">添加 PDF 后在这里预览第 1 页</string>
     <string name="pdf_rotate_preview_locked">这份 PDF 需要打开密码，请先移除加密</string>
     <string name="pdf_rotate_preview_loading">正在生成预览…</string>
@@ -47,12 +85,15 @@
     <string name="pdf_password_hint">没有密码就留空</string>
     <string name="pdf_password_hint_encrypt">要设置的打开密码（必填）</string>
     <string name="pdf_password_hint_decrypt">原密码，没有就留空</string>
+    <string name="pdf_encrypt_hint">AES-256 加密，另存一份；同一个密码用于打开和打印等权限。原文件不动。</string>
+    <string name="pdf_decrypt_hint">用原密码打开后另存一份不带保护的副本，原文件不动。</string>
+    <string name="pdf_locked_tag">已加密</string>
     <string name="pdf_show_password">显示</string>
     <string name="pdf_hide_password">隐藏</string>
     <string name="pdf_number_pos">位置</string>
     <string name="pdf_number_fmt">格式</string>
     <string name="pdf_number_start">起始页</string>
-    <string name="pdf_number_start_tip">之前页不加，编号按原页序</string>
+    <string name="pdf_number_start_tip">之前的页不加\n编号按原页序</string>
     <string name="pdf_number_start_invalid">起始页要填一个大于 0 的整数</string>
     <string name="pdf_number_start_exceed">起始页超出了总页数（共 %1$d 页）</string>
     <string name="pdf_number_preview">页码预览</string>
@@ -63,7 +104,7 @@
     <string name="pdf_number_preview_failed">预览生成失败</string>
     <string name="pdf_number_zoom">页码局部放大</string>
     <string name="pdf_run">开始处理</string>
-    <string name="pdf_tool_note">合并：输出一份，顺序就是列表顺序。拆分：按「每份页数」切块，文件名带页码范围。旋转：在当前角度上顺时针再转一次（转错可以反向转回来）。加密：设置打开密码后另存一份（AES-256），原文件不动。移除加密：另存一份不带保护的副本，原文件同样不动。添加页码：从「起始页」开始，每页盖上「当前页 / 总页数」等页码，位置和格式可选，原文件不动。</string>
+    <string name="pdf_tool_note">• 原文件不会被修改，处理结果另存到选定目录。\n• 各操作的具体说明会随所选操作显示在上方「选项」里。\n• 合并按列表顺序拼接，顺序不对可用文件右侧的上下箭头调整。</string>
     <string name="pdf_need_files">请先添加 PDF 文件</string>
     <string name="pdf_need_dir">请先选择输出目录</string>
     <string name="pdf_need_two">合并至少要两个文件</string>
@@ -71,6 +112,11 @@
     <string name="pdf_encrypt_need_password">请先填写要设置的密码</string>
     <string name="pdf_bad_password">密码不对，或者这份 PDF 用了不支持的加密方式</string>
     <string name="pdf_pages_unit">%d 页</string>
+    <string name="pdf_sheet_title">处理完成</string>
+    <string name="pdf_sheet_continue">继续处理</string>
+    <string name="pdf_sheet_output_to">输出到</string>
+    <string name="pdf_sheet_more">另有 %1$d 个文件</string>
+    <string name="back">返回</string>
 
     <!-- Word 加目录 -->
     <string name="tool_word">Word 加目录</string>
@@ -83,7 +129,7 @@
     <string name="wt_with_title">加一行「目录」标题</string>
     <string name="wt_page_break">目录单独起页</string>
     <string name="wt_run">生成带目录的 Word</string>
-    <string name="wt_note">只写「大纲级别」这一个属性：字体、字号、颜色、缩进、行距一个都不改，屏幕上和原文档一模一样，只是 Word 的目录和导航窗格从此认得这些行。\n页码要等 WPS / Word 打开后右键「更新域」（或按 F9）才填上 —— 页码取决于排版，只有排版引擎才算得准。\n原文件一个字节都不动，输出是同目录下的「原名_带目录.docx」。</string>
+    <string name="wt_note">• 只写入「大纲级别」，不改字体、字号、颜色、缩进和行距，原文档排版保持不变。\n• 页码需在 Word / WPS 中右键「更新域」（或按 F9）后才会显示。\n• 原文件不会被修改，输出为「原名_带目录.docx」。</string>
     <string name="wt_no_heading">一个标题都没识别到 —— 可以勾「显示全部段落」手动标</string>
     <string name="wt_level_body">正文</string>
     <string name="wt_level_n">%d 级</string>
@@ -105,7 +151,7 @@
     <string name="ib_max_side">最长边</string>
     <string name="ib_quality">质量</string>
     <string name="ib_run">开始处理</string>
-    <string name="ib_note">「压体积」走的是降采样 + 重编码：把长边缩到设定值再按质量重存，这是手机上唯一有效的压缩方式。PNG 是无损格式，质量滑杆对它无效。\n带透明通道的图转 JPG 会自动铺白底（否则透明区会变黑）；转 PNG / WEBP 则保留透明。\n原图一个字节不动，输出到选定目录。</string>
+    <string name="ib_note">• 压体积：把长边缩到设定值后按质量重新编码；PNG 是无损格式，质量滑杆对它无效。\n• 带透明通道的图转 JPG 会自动铺白底；转 PNG / WEBP 会保留透明。\n• 原图不会被修改，输出到选定目录。</string>
     <string name="ib_need_files">请先添加图片</string>
     <string name="ib_empty_hint">没有可处理的图片</string>
     <string name="ib_dim">%1$d×%2$d · %3$s</string>
@@ -160,5 +206,5 @@
     <string name="sc_report_warn">　⚠ %1$s</string>
     <string name="sc_report_skip">✘ %1$s\n　%2$s</string>
     <string name="sc_save_as_cancel">没有选择保存位置，已取消</string>
-    <string name="sc_note">两个方向都做：文本表格转成真正的 .xlsx，xlsx 再转回 .csv。\n转出去的数字和日期是数值、不是「看起来像数字的文本」，能排序能求和；反过来读 xlsx 时，日期会按单元格的格式还原成 2024-03-15 这样的文本，不会给你一列 45000。\n读 CSV 时编码按 BOM → UTF-8 → GBK 判断，分隔符拿四种候选真切一遍挑「每行列数最整齐」的那个，备注里带逗号也骗不过它；写 CSV 默认 UTF-8 带 BOM，Windows 上双击不乱码。\n一个工作簿有多张表时，默认每张各出一个 CSV（文件名带表名）。有多个文件时的批量进度按「第几个」走。\n前缀零、16 位以上长数字、+86 开头的电话一律保留成文本 —— 猜错一个，那列就再也排不了序，而且你从结果里看不出来。\n原文件一个字节都不动。重名会自动加 (1)(2)，不覆盖已有文件。</string>
+    <string name="sc_note">• 两个方向都支持：文本表格转成 .xlsx；.xlsx 转回 .csv。\n• 数字和日期按数值写入，能排序、能求和；读 .xlsx 时会按单元格格式还原日期文本。\n• 读 CSV 自动识别编码与分隔符；写 CSV 默认 UTF-8 带 BOM，Windows 双击打开不乱码。\n• 一个工作簿有多张表时默认每张各出一个 CSV；前导零、16 位以上长数字和 +86 电话保留为文本。\n• 原文件不会被修改，重名自动加 (1)(2)，不覆盖已有文件。</string>
 </resources>

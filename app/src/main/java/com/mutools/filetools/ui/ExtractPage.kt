@@ -1,15 +1,19 @@
 package com.mutools.filetools.ui
 
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.appcompat.app.AlertDialog
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
@@ -23,10 +27,13 @@ import com.mutools.filetools.core.PageSources
 import com.mutools.filetools.core.Sharing
 import com.mutools.filetools.databinding.PageExtractBinding
 import com.mutools.filetools.util.Prefs
+import com.tom_roush.pdfbox.multipdf.PDFMergerUtility
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.util.concurrent.Executors
 
 /**
@@ -57,6 +64,18 @@ class ExtractPage(
 
     private val thumbExecutor = Executors.newSingleThreadExecutor()
     private val DPI_VALUES = intArrayOf(100, 150, 200, 300, 600)
+    private var fmtIndex = 0
+    private var dpiIndex = 1
+    private var mergeIndex = 0
+
+    private val resultSheet by lazy {
+        ResultSheet(activity, binding.resultSheet) { items ->
+            val mime = synchronized(lastOutputs) { lastMime }
+            if (!Sharing.share(activity, items, mime)) {
+                toast(getString(com.mutools.filetools.R.string.share_failed))
+            }
+        }
+    }
 
     private val gridAdapter = PageAdapter(
         render = { entryId, page, cb ->
@@ -93,40 +112,6 @@ class ExtractPage(
     private fun setup() {
         binding.btnAddPdf.setOnClickListener { host.pickDocs() }
         binding.btnPickDir.setOnClickListener { host.pickTree() }
-        binding.btnClear.setOnClickListener {
-            if (entries.isEmpty()) return@setOnClickListener
-            synchronized(entries) {
-                entries.forEach { runCatching { it.doc.close() } }
-                entries.clear()
-            }
-            refreshFileSpinner()
-        }
-
-        binding.spinFiles.setOnItemSelectedListener(object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, pos: Int, id: Long) {
-                cur = pos
-                bindGrid()
-            }
-
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
-        })
-
-        val formats = activity.resources.getStringArray(com.mutools.filetools.R.array.formats)
-        binding.spinFormat.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_item, formats)
-            .apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-        binding.spinFormat.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, pos: Int, id: Long) {
-                // PDF（4）与原文件（5/6）都不经过光栅化，清晰度这一行没意义
-                binding.rowDpi.visibility = if (pos >= 4) View.GONE else View.VISIBLE
-            }
-
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
-        }
-
-        val dpis = activity.resources.getStringArray(com.mutools.filetools.R.array.dpis)
-        binding.spinDpi.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_item, dpis)
-            .apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-        binding.spinDpi.setSelection(1)
 
         binding.chkAll.setOnCheckedChangeListener { _, c ->
             if (suppressAll) return@setOnCheckedChangeListener
@@ -141,12 +126,78 @@ class ExtractPage(
         binding.gridPages.adapter = gridAdapter
 
         binding.btnExport.setOnClickListener { startExport() }
-        binding.btnShare.setOnClickListener {
-            val items = synchronized(lastOutputs) { lastOutputs.toList() }
-            val mime = synchronized(lastOutputs) { lastMime }
-            if (!Sharing.share(activity, items, mime)) toast(getString(com.mutools.filetools.R.string.share_failed))
-        }
+        buildChips()
         onTreeChanged()
+        refreshFileSpinner()
+    }
+
+    private fun dp(v: Int) = (v * activity.resources.displayMetrics.density).toInt()
+
+    private fun buildChips() {
+        buildChipRow(
+            binding.listFormat,
+            activity.resources.getStringArray(com.mutools.filetools.R.array.formats),
+            fmtIndex,
+        ) { i ->
+            fmtIndex = i
+            // PDF（4）与原文件（5/6）都不经过光栅化，清晰度这一行没意义
+            binding.rowDpi.visibility = if (i >= 4) View.GONE else View.VISIBLE
+            // 「合并为一份」只对长图（2/3）和 PDF（4）有意义
+            binding.rowMerge.visibility = if (i in 2..4) View.VISIBLE else View.GONE
+        }
+        buildChipRow(
+            binding.listDpi,
+            activity.resources.getStringArray(com.mutools.filetools.R.array.dpis),
+            dpiIndex,
+        ) { dpiIndex = it }
+        buildChipRow(
+            binding.listMerge,
+            activity.resources.getStringArray(com.mutools.filetools.R.array.extract_merge_modes),
+            mergeIndex,
+        ) { mergeIndex = it }
+        binding.rowDpi.visibility = if (fmtIndex >= 4) View.GONE else View.VISIBLE
+        binding.rowMerge.visibility = if (fmtIndex in 2..4) View.VISIBLE else View.GONE
+    }
+
+    private fun buildChipRow(
+        container: LinearLayout,
+        labels: Array<String>,
+        selected: Int,
+        onPick: (Int) -> Unit,
+    ) {
+        container.removeAllViews()
+        labels.forEachIndexed { i, label ->
+            container.addView(TextView(activity).apply {
+                text = label
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setTextColor(ContextCompat.getColorStateList(activity, com.mutools.filetools.R.color.seg_text))
+                background = ContextCompat.getDrawable(activity, com.mutools.filetools.R.drawable.bg_seg_button)
+                setPadding(dp(12), 0, dp(12), 0)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)
+                ).apply { marginEnd = dp(6) }
+                isSelected = i == selected
+                isClickable = true
+                setOnClickListener {
+                    onPick(i)
+                    for (k in 0 until container.childCount) {
+                        container.getChildAt(k).isSelected = k == i
+                    }
+                }
+            })
+        }
+    }
+
+    fun clearDocs() {
+        if (synchronized(entries) { entries.isEmpty() }) return
+        synchronized(entries) {
+            entries.forEach { runCatching { it.doc.close() } }
+            entries.clear()
+        }
+        cur = 0
+        synchronized(lastOutputs) { lastOutputs.clear() }
+        resultSheet.dismiss()
         refreshFileSpinner()
     }
 
@@ -184,10 +235,8 @@ class ExtractPage(
             }
             withContext(Dispatchers.Main) {
                 synchronized(entries) { entries += opened }
+                if (opened.isNotEmpty()) cur = entries.size - opened.size
                 refreshFileSpinner()
-                if (opened.isNotEmpty()) {
-                    binding.spinFiles.setSelection(entries.size - opened.size)
-                }
             }
         }
     }
@@ -203,14 +252,76 @@ class ExtractPage(
     }
 
     private fun refreshFileSpinner() {
-        val names = synchronized(entries) { entries.map { it.name } }
-        binding.spinFiles.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_item, names)
-            .apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-        val has = names.isNotEmpty()
+        val list = synchronized(entries) { entries.toList() }
+        if (cur !in list.indices) cur = 0
+        binding.listDocs.removeAllViews()
+        list.forEachIndexed { i, e ->
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { if (i > 0) topMargin = dp(6) }
+            }
+            row.addView(TextView(activity).apply {
+                text = "${e.name} · ${e.selected.size} ${e.doc.unitName}"
+                textSize = 13f
+                gravity = Gravity.CENTER_VERTICAL
+                setTextColor(ContextCompat.getColorStateList(activity, com.mutools.filetools.R.color.seg_text))
+                background = ContextCompat.getDrawable(activity, com.mutools.filetools.R.drawable.bg_seg_button)
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                isSelected = i == cur
+                isClickable = true
+                setOnClickListener {
+                    cur = i
+                    for (k in 0 until binding.listDocs.childCount) {
+                        val r = binding.listDocs.getChildAt(k) as? LinearLayout
+                        r?.getChildAt(0)?.isSelected = k == i
+                    }
+                    bindGrid()
+                }
+            })
+            row.addView(TextView(activity).apply {
+                text = "✕"
+                textSize = 16f
+                gravity = Gravity.CENTER
+                setTextColor(ContextCompat.getColor(activity, com.mutools.filetools.R.color.muted))
+                layoutParams = LinearLayout.LayoutParams(dp(32), dp(36))
+                contentDescription = activity.getString(
+                    com.mutools.filetools.R.string.sc_remove_one, e.name
+                )
+                isClickable = true
+                setOnClickListener { removeDoc(i) }
+            })
+            binding.listDocs.addView(row)
+        }
+        val has = list.isNotEmpty()
+        binding.txtDocCount.text = if (has) "${list.size} 个文件" else ""
         binding.txtEmpty.visibility = if (has) View.GONE else View.VISIBLE
         binding.gridPages.visibility = if (has) View.VISIBLE else View.GONE
         refreshCounts()
         bindGrid()
+    }
+
+    /** 只移除列表里的某一个文件，其余文件保持原顺序不动。 */
+    private fun removeDoc(index: Int) {
+        val removed = synchronized(entries) {
+            if (index in entries.indices) entries.removeAt(index) else null
+        } ?: return
+        runCatching { removed.doc.close() }
+        val size = synchronized(entries) { entries.size }
+        cur = when {
+            size == 0 -> 0
+            index < cur -> cur - 1
+            cur >= size -> size - 1
+            else -> cur
+        }
+        if (size == 0) {
+            synchronized(lastOutputs) { lastOutputs.clear() }
+            resultSheet.dismiss()
+        }
+        refreshFileSpinner()
     }
 
     private fun bindGrid() {
@@ -221,6 +332,16 @@ class ExtractPage(
             gridAdapter.setEntry(cur, e.doc.pageCount) { p -> e.selected.getOrNull(p) ?: false }
         }
         refreshCounts()
+        // 页面网格按行数自适应：1 行就只占 1 行高，避免单页/单表时下面空一大块；
+        // 超过 2 行封顶 2 行高，更多内容在网格里滚动。
+        val count = e?.doc?.pageCount ?: 0
+        val rows = if (count <= 0) 1 else (count + 2) / 3
+        val target = dp(158 * rows.coerceIn(1, 2))
+        val lp = binding.gridPages.layoutParams
+        if (lp.height != target) {
+            lp.height = target
+            binding.gridPages.layoutParams = lp
+        }
     }
 
     private fun refreshCounts() {
@@ -237,6 +358,13 @@ class ExtractPage(
             binding.chkAll.isChecked = sel == e.selected.size && sel > 0
         }
         suppressAll = false
+        val list = synchronized(entries) { entries.toList() }
+        val chips = minOf(binding.listDocs.childCount, list.size)
+        for (i in 0 until chips) {
+            val row = binding.listDocs.getChildAt(i) as? LinearLayout
+            (row?.getChildAt(0) as? TextView)?.text =
+                "${list[i].name} · ${list[i].selected.count { it }} ${list[i].doc.unitName}"
+        }
     }
 
     private fun showPreview(page: Int) {
@@ -272,16 +400,17 @@ class ExtractPage(
 
     // ------------------------------------------------------------ 导出
 
-    fun onTreeChanged() {
-        val t = Prefs.outTree(activity)
-        val name = t?.let {
-            try {
-                DocumentFile.fromTreeUri(activity, Uri.parse(it))?.name
-            } catch (_: Exception) {
-                null
-            }
+    private fun outDirName(): String? {
+        val t = Prefs.outTree(activity) ?: return null
+        return try {
+            DocumentFile.fromTreeUri(activity, Uri.parse(t))?.name
+        } catch (_: Exception) {
+            null
         }
-        binding.txtOutDir.text = name ?: getString(com.mutools.filetools.R.string.not_chosen)
+    }
+
+    fun onTreeChanged() {
+        binding.txtOutDir.text = outDirName() ?: getString(com.mutools.filetools.R.string.not_chosen)
     }
 
     private fun getString(res: Int) = activity.getString(res)
@@ -293,9 +422,10 @@ class ExtractPage(
             lastMime = "application/octet-stream"
         }
         activity.runOnUiThread {
+            resultSheet.dismiss()
             binding.btnExport.isEnabled = false
-            binding.btnShare.visibility = View.GONE
             binding.progressExport.visibility = View.VISIBLE
+            binding.txtStatus.visibility = View.VISIBLE
             binding.txtStatus.text = "准备导出…"
         }
     }
@@ -322,9 +452,14 @@ class ExtractPage(
             binding.progressExport.visibility = View.GONE
             binding.txtStatus.text = msg
             binding.btnExport.isEnabled = true
-            val produced = synchronized(lastOutputs) { lastOutputs.size }
-            binding.btnShare.visibility = if (produced > 0) View.VISIBLE else View.GONE
-            Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
+            val outs = synchronized(lastOutputs) { lastOutputs.toList() }
+            if (outs.isNotEmpty()) {
+                binding.txtStatus.visibility = View.GONE
+                resultSheet.show(msg, outs, outDirName())
+            } else {
+                binding.txtStatus.visibility = View.VISIBLE
+                Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -335,8 +470,9 @@ class ExtractPage(
             toast("请先勾选要导出的内容")
             return
         }
-        val fmt = binding.spinFormat.selectedItemPosition
-        val dpi = DPI_VALUES[binding.spinDpi.selectedItemPosition.coerceIn(0, DPI_VALUES.size - 1)]
+        val fmt = fmtIndex
+        val merge = mergeIndex == 1
+        val dpi = DPI_VALUES[dpiIndex.coerceIn(0, DPI_VALUES.size - 1)]
         val prefix = Outputs.clean(binding.editPrefix.text.toString())
         val suffix = Outputs.clean(binding.editSuffix.text.toString())
         val tree = Prefs.outTree(activity)?.let {
@@ -389,7 +525,28 @@ class ExtractPage(
             2, 3 -> {
                 val png = fmt == 2
                 val ext = if (png) "png" else "jpg"
-                if (tree == null && selEntries.size == 1) {
+                if (merge) {
+                    val stem = if (selEntries.size == 1) {
+                        "${Outputs.stem(Outputs.clean(selEntries[0].name))}_长图"
+                    } else {
+                        "合并长图"
+                    }
+                    val suggested = "${prefix}${stem}${suffix}.$ext"
+                    val mime = Outputs.mimeOf("a.$ext")
+                    if (tree == null) {
+                        host.launchCreate(mime, suggested) { uri ->
+                            if (uri == null) return@launchCreate
+                            exportMergedLongImage(selEntries, uri, suggested, png, dpi)
+                        }
+                    } else {
+                        val target = Outputs.uniqueIn(tree, suggested)
+                        if (target == null) {
+                            toast("无法创建输出文件")
+                        } else {
+                            exportMergedLongImage(selEntries, target.uri, target.name ?: suggested, png, dpi)
+                        }
+                    }
+                } else if (tree == null && selEntries.size == 1) {
                     val en = selEntries[0]
                     val suggested = "${prefix}${Outputs.stem(Outputs.clean(en.name))}_长图${suffix}.$ext"
                     host.launchCreate(Outputs.mimeOf(suggested), suggested) { uri ->
@@ -410,7 +567,27 @@ class ExtractPage(
             }
 
             4 -> {
-                if (tree == null && selEntries.size == 1) {
+                if (merge) {
+                    val stem = if (selEntries.size == 1) {
+                        "${Outputs.stem(Outputs.clean(selEntries[0].name))}_提取"
+                    } else {
+                        "合并_提取"
+                    }
+                    val suggested = "${prefix}${stem}${suffix}.pdf"
+                    if (tree == null) {
+                        host.launchCreate("application/pdf", suggested) { uri ->
+                            if (uri == null) return@launchCreate
+                            exportMergedPdf(selEntries, uri, suggested, dpi)
+                        }
+                    } else {
+                        val target = Outputs.uniqueIn(tree, suggested)
+                        if (target == null) {
+                            toast("无法创建输出文件")
+                        } else {
+                            exportMergedPdf(selEntries, target.uri, target.name ?: suggested, dpi)
+                        }
+                    }
+                } else if (tree == null && selEntries.size == 1) {
                     val en = selEntries[0]
                     val suggested = "${prefix}${Outputs.stem(Outputs.clean(en.name))}_提取${suffix}.pdf"
                     host.launchCreate("application/pdf", suggested) { uri ->
@@ -511,6 +688,97 @@ class ExtractPage(
         }
     }
 
+    /** 所有文件选中的页面按列表顺序拼成一张长图，输出一个文件。 */
+    private fun exportMergedLongImage(
+        entries: List<Entry>,
+        uri: Uri,
+        fname: String,
+        png: Boolean,
+        dpi: Int,
+    ) {
+        val ext = if (png) "png" else "jpg"
+        val mime = Outputs.mimeOf("a.$ext")
+        val total = entries.sumOf { it.selected.count { b -> b } }
+        beginJob()
+        activity.lifecycleScope.launch(Dispatchers.IO) {
+            val pages = ArrayList<Bitmap>()
+            var done = 0
+            try {
+                for (en in entries) {
+                    for (p in 0 until en.doc.pageCount) {
+                        if (!en.selected[p]) continue
+                        progress(done, total, "渲染 ${en.name} · ${en.doc.label(p)}")
+                        try {
+                            en.doc.renderPageDpi(p, dpi)?.let { pages += it }
+                        } catch (_: Throwable) {
+                        }
+                        done++
+                    }
+                }
+                if (pages.isEmpty()) {
+                    finishJob("没有可导出的内容")
+                    return@launch
+                }
+                progress(done, total, "拼接长图")
+                val long = ImageOps.stitch(pages)
+                val ok = Outputs.writeBitmap(activity, uri, long, png)
+                long.recycle()
+                if (ok) remember(uri, fname, mime)
+                finishJob(if (ok) "已导出 1 个文件" else "导出失败")
+            } catch (e: Exception) {
+                finishJob("导出失败：${e.message}")
+            } finally {
+                pages.forEach { if (!it.isRecycled) it.recycle() }
+            }
+        }
+    }
+
+    /** 所有文件选中的页面合并成一个 PDF，保留 PDF 源里的矢量/文字，Office 源按 DPI 渲染后并入。 */
+    private fun exportMergedPdf(entries: List<Entry>, uri: Uri, fname: String, dpi: Int) {
+        val total = entries.sumOf { it.selected.count { b -> b } }
+        beginJob()
+        activity.lifecycleScope.launch(Dispatchers.IO) {
+            val temps = ArrayList<File>()
+            var done = 0
+            try {
+                val merger = PDFMergerUtility()
+                for (en in entries) {
+                    val sel = en.selected.indices.filter { en.selected[it] }.toIntArray()
+                    if (sel.isNotEmpty()) {
+                        progress(done, total, "提取 ${en.name}")
+                        val tmp = File.createTempFile("extract-merge-", ".pdf", activity.cacheDir)
+                        try {
+                            FileOutputStream(tmp).use { en.doc.exportPdf(sel, dpi, it) }
+                            merger.addSource(tmp)
+                            temps += tmp
+                        } catch (e: Exception) {
+                            runCatching { tmp.delete() }
+                            android.util.Log.w("ExtractPage", "合并提取失败：${en.name}", e)
+                        }
+                    }
+                    done += sel.size
+                }
+                if (temps.isEmpty()) {
+                    finishJob("没有可导出的内容")
+                    return@launch
+                }
+                progress(done, total, "合并 PDF")
+                val out = activity.contentResolver.openOutputStream(uri, "wt")
+                    ?: throw IllegalStateException("无法写入目标文件")
+                out.use {
+                    merger.destinationStream = it
+                    merger.mergeDocuments(null)
+                }
+                remember(uri, fname, "application/pdf")
+                finishJob("已导出 1 个文件")
+            } catch (e: Exception) {
+                finishJob("导出失败：${e.message}")
+            } finally {
+                temps.forEach { runCatching { it.delete() } }
+            }
+        }
+    }
+
     private fun exportPdf(pairs: List<Triple<Entry, Uri, String>>, dpi: Int) {
         if (pairs.isEmpty()) {
             toast("没有可导出的内容")
@@ -582,7 +850,12 @@ class ExtractPage(
 
     // ------------------------------------------------------------ 状态保存
 
+    fun dismissResult(): Boolean = resultSheet.dismiss()
+
     fun save(state: Bundle) {
+        state.putInt("ex_fmt", fmtIndex)
+        state.putInt("ex_dpi", dpiIndex)
+        state.putInt("ex_merge", mergeIndex)
         val list = synchronized(entries) { entries.toList() }
         if (list.isEmpty()) return
         state.putStringArrayList("doc_uris", ArrayList(list.map { it.uri.toString() }))
@@ -591,6 +864,10 @@ class ExtractPage(
     }
 
     fun restore(state: Bundle) {
+        fmtIndex = state.getInt("ex_fmt", 0).coerceIn(0, 6)
+        dpiIndex = state.getInt("ex_dpi", 1).coerceIn(0, DPI_VALUES.size - 1)
+        mergeIndex = state.getInt("ex_merge", 0).coerceIn(0, 1)
+        buildChips()
         val uris = state.getStringArrayList("doc_uris") ?: return
         val sels = state.getStringArrayList("doc_sel")
         val curIdx = state.getInt("doc_cur", 0)
@@ -608,13 +885,14 @@ class ExtractPage(
             }
             withContext(Dispatchers.Main) {
                 synchronized(entries) { entries += reopened }
+                if (curIdx in entries.indices) cur = curIdx
                 refreshFileSpinner()
-                if (curIdx in entries.indices) binding.spinFiles.setSelection(curIdx)
             }
         }
     }
 
     fun close() {
+        resultSheet.dismiss()
         thumbExecutor.shutdownNow()
         synchronized(entries) { entries.forEach { runCatching { it.doc.close() } } }
     }

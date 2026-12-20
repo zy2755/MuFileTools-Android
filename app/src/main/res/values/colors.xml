@@ -24,5 +24,16 @@
     <color name="tile_green">#2fb37a</color>
     <color name="tile_purple">#7c5cff</color>
     <color name="tile_teal">#0e9f9a</color>
+    <color name="tile_blue_soft">#e8f0ff</color>
+    <color name="tile_orange_soft">#fff0df</color>
+    <color name="tile_red_soft">#fdebe7</color>
+    <color name="tile_green_soft">#e3f6ee</color>
+    <color name="tile_purple_soft">#efebff</color>
+    <color name="tile_teal_soft">#dff4f2</color>
+    <color name="accent_soft">#eaf1ff</color>
+    <color name="brand_blue">#2f6fed</color>
+    <color name="success">#1f9d68</color>
+    <color name="success_soft">#e3f6ee</color>
+    <color name="scrim">#730f1620</color>
     <color name="launcher_bg">#fefefe</color>
 </resources>

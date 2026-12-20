@@ -18,4 +18,21 @@
     <color name="disabled_text">#5f6a7d</color>
     <color name="checker_light">#3a414d</color>
     <color name="checker_dark">#4a5260</color>
+    <color name="tile_blue">#6ea3ff</color>
+    <color name="tile_orange">#ffb46b</color>
+    <color name="tile_red">#f07a66</color>
+    <color name="tile_green">#4fcf9a</color>
+    <color name="tile_purple">#a18cff</color>
+    <color name="tile_teal">#3cc4be</color>
+    <color name="tile_blue_soft">#1f2d49</color>
+    <color name="tile_orange_soft">#3a2c1c</color>
+    <color name="tile_red_soft">#3a2623</color>
+    <color name="tile_green_soft">#1f3a30</color>
+    <color name="tile_purple_soft">#2c2748</color>
+    <color name="tile_teal_soft">#173635</color>
+    <color name="accent_soft">#25334a</color>
+    <color name="brand_blue">#2f6fed</color>
+    <color name="success">#4fcf9a</color>
+    <color name="success_soft">#1f3a30</color>
+    <color name="scrim">#8c000000</color>
 </resources>

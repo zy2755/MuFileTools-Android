@@ -7,7 +7,6 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -51,6 +50,11 @@ class WordTocPage(
 
     private var lastUri: Uri? = null
     private var lastName: String? = null
+    private var wtDepthIndex = 2
+
+    private val resultSheet by lazy {
+        ResultSheet(activity, binding.resultSheet) { items -> shareItems(items) }
+    }
 
     init {
         container.addView(binding.root)
@@ -64,37 +68,62 @@ class WordTocPage(
     private fun setup() {
         binding.btnPickDocx.setOnClickListener { host.pickDocx() }
         binding.btnPickDirWt.setOnClickListener { host.pickTree() }
-        binding.btnWtClear.setOnClickListener { clearDoc() }
         binding.btnWtRun.setOnClickListener { generate() }
-        binding.btnShareWt.setOnClickListener {
-            val u = lastUri
-            val n = lastName
-            if (u == null || n == null || !Sharing.share(activity, listOf(u to n), Outputs.mimeOf(n))) {
-                toast(getString(R.string.share_failed))
-            }
-        }
         binding.chkWtAll.setOnCheckedChangeListener { _, _ -> renderList() }
 
-        binding.spinWtLevel.adapter = ArrayAdapter(
-            activity, android.R.layout.simple_spinner_item,
-            activity.resources.getStringArray(R.array.wt_depths)
-        ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-        binding.spinWtLevel.setSelection(2)
-
+        buildDepthChips()
         onTreeChanged()
         updateStatus()
     }
 
-    fun onTreeChanged() {
-        val t = Prefs.outTree(activity)
-        val name = t?.let {
-            try {
-                DocumentFile.fromTreeUri(activity, Uri.parse(it))?.name
-            } catch (_: Exception) {
-                null
-            }
+    private fun buildDepthChips() {
+        val labels = activity.resources.getStringArray(R.array.wt_depths)
+        binding.listWtDepth.removeAllViews()
+        labels.forEachIndexed { i, label ->
+            binding.listWtDepth.addView(TextView(activity).apply {
+                text = label
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setTextColor(ContextCompat.getColorStateList(activity, R.color.seg_text))
+                background = ContextCompat.getDrawable(activity, R.drawable.bg_seg_button)
+                isSelected = i == wtDepthIndex
+                isClickable = true
+                layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f).apply {
+                    if (i > 0) marginStart = dp(6)
+                }
+                setOnClickListener {
+                    wtDepthIndex = i
+                    for (k in 0 until binding.listWtDepth.childCount) {
+                        binding.listWtDepth.getChildAt(k).isSelected = k == i
+                    }
+                }
+            })
         }
-        binding.txtWtOutDir.text = name ?: getString(R.string.not_chosen)
+    }
+
+    private fun outDirName(): String? {
+        val t = Prefs.outTree(activity) ?: return null
+        return try {
+            DocumentFile.fromTreeUri(activity, Uri.parse(t))?.name
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun onTreeChanged() {
+        binding.txtWtOutDir.text = outDirName() ?: getString(R.string.not_chosen)
+    }
+
+    fun clearDocs() {
+        clearDoc()
+        resultSheet.dismiss()
+    }
+
+    private fun shareItems(items: List<Pair<Uri, String>>) {
+        val first = items.firstOrNull() ?: return
+        if (!Sharing.share(activity, listOf(first), Outputs.mimeOf(first.second))) {
+            toast(getString(R.string.share_failed))
+        }
     }
 
     private fun getString(res: Int) = activity.getString(res)
@@ -125,6 +154,8 @@ class WordTocPage(
                     docName = name
                     userMarks.clear()
                     binding.txtWtName.text = name
+                    binding.txtWtName.setTextColor(ContextCompat.getColor(activity, R.color.text))
+                    resultSheet.dismiss()
                     renderList()
                     updateStatus()
                 }
@@ -150,8 +181,10 @@ class WordTocPage(
     private fun clearDoc() {
         if (doc == null) return
         closeDoc()
-        binding.txtWtName.text = ""
+        binding.txtWtName.text = getString(R.string.wt_no_file)
+        binding.txtWtName.setTextColor(ContextCompat.getColor(activity, R.color.muted))
         binding.listWtHeadings.removeAllViews()
+        binding.txtWtHint.text = getString(R.string.wt_hint)
         binding.txtWtHint.visibility = View.VISIBLE
         updateStatus()
     }
@@ -272,15 +305,15 @@ class WordTocPage(
             return
         }
 
-        val depth = binding.spinWtLevel.selectedItemPosition + 1
+        val depth = wtDepthIndex + 1
         val withTitle = binding.chkWtTitle.isChecked
         val pageBreak = binding.chkWtBreak.isChecked
         val stem = Outputs.stem(Outputs.clean(docName ?: "文档"))
         val fname = "${stem}_带目录.docx"
 
         running = true
+        resultSheet.dismiss()
         binding.btnWtRun.isEnabled = false
-        binding.btnShareWt.visibility = View.GONE
         binding.progressWt.visibility = View.VISIBLE
 
         activity.lifecycleScope.launch(Dispatchers.IO) {
@@ -297,13 +330,11 @@ class WordTocPage(
                     running = false
                     binding.btnWtRun.isEnabled = true
                     binding.progressWt.visibility = View.GONE
-                    binding.btnShareWt.visibility = View.VISIBLE
-                    toast(fmt(R.string.wt_done, realName))
-                    AlertDialog.Builder(activity)
-                        .setTitle("已生成")
-                        .setMessage(getString(R.string.wt_open_after))
-                        .setPositiveButton("知道了", null)
-                        .show()
+                    resultSheet.show(
+                        fmt(R.string.wt_done, realName) + "\n" + getString(R.string.wt_open_after),
+                        listOf(target.uri to realName),
+                        outDirName(),
+                    )
                 }
             } catch (e: Throwable) {
                 android.util.Log.w("WordToc", "生成失败", e)
@@ -319,14 +350,22 @@ class WordTocPage(
 
     // ------------------------------------------------------------ 状态
 
+    fun dismissResult(): Boolean = resultSheet.dismiss()
+
     fun save(state: Bundle) {
         docUri?.let { state.putString("wt_uri", it.toString()) }
+        state.putInt("wt_depth", wtDepthIndex)
     }
 
     fun restore(state: Bundle) {
+        wtDepthIndex = state.getInt("wt_depth", 2).coerceIn(0, 3)
+        buildDepthChips()
         val s = state.getString("wt_uri") ?: return
         onDocPicked(Uri.parse(s))
     }
 
-    fun close() = closeDoc()
+    fun close() {
+        resultSheet.dismiss()
+        closeDoc()
+    }
 }

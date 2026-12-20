@@ -1,489 +1,1083 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:fillViewport="true">
+    android:layout_height="match_parent">
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="16dp">
+        android:layout_height="match_parent"
+        android:orientation="vertical">
 
-        <!-- 文件行 -->
-        <LinearLayout
+        <ScrollView
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnAddPdfTool"
-                style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/add_pdf" />
-
-            <TextView
-                android:id="@+id/txtPdfCount"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:layout_weight="1"
-                android:textColor="@color/muted"
-                android:textSize="13sp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnClearPdf"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/clear" />
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/txtPdfHint"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:padding="32dp"
-            android:text="@string/pdf_tool_hint"
-            android:textColor="@color/muted" />
-
-        <LinearLayout
-            android:id="@+id/listPdfFiles"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:orientation="vertical" />
-
-        <!-- 操作 -->
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            app:cardBackgroundColor="@color/surface"
-            app:cardCornerRadius="12dp"
-            app:strokeColor="@color/border"
-            app:strokeWidth="1dp">
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:fillViewport="true">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="14dp">
+                android:paddingStart="16dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="12dp">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/pdf_operation"
-                    android:textColor="@color/text"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <Spinner
-                    android:id="@+id/spinOp"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp" />
-
-                <!-- 拆分：每 N 页一份 -->
+                <!-- 文件卡片 -->
                 <LinearLayout
-                    android:id="@+id/rowSplit"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:visibility="gone">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/pdf_pages_per_file"
-                        android:textColor="@color/muted" />
-
-                    <EditText
-                        android:id="@+id/editSplit"
-                        android:layout_width="90dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="10dp"
-                        android:background="@drawable/edit_bg"
-                        android:importantForAutofill="no"
-                        android:inputType="number"
-                        android:padding="10dp"
-                        android:text="50"
-                        android:textColor="@color/text"
-                        android:textSize="13sp" />
-                </LinearLayout>
-
-                <!-- 旋转角度 -->
-                <LinearLayout
-                    android:id="@+id/rowRotate"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:visibility="gone">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/pdf_angle"
-                        android:textColor="@color/muted" />
-
-                    <Spinner
-                        android:id="@+id/spinRotate"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="10dp"
-                        android:layout_weight="1" />
-                </LinearLayout>
-
-                <!-- 旋转预览：列表第 1 个文件的第 1 页，按所选角度转好 -->
-                <LinearLayout
-                    android:id="@+id/rowRotatePreview"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_card"
                     android:orientation="vertical"
-                    android:visibility="gone">
+                    android:padding="12dp">
 
-                    <FrameLayout
+                    <LinearLayout
                         android:layout_width="match_parent"
-                        android:layout_height="220dp"
-                        android:background="@drawable/edit_bg"
-                        android:padding="8dp">
-
-                        <ImageView
-                            android:id="@+id/imgRotatePreview"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:contentDescription="@string/pdf_rotate_preview"
-                            android:scaleType="fitCenter"
-                            android:visibility="gone" />
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
 
                         <TextView
-                            android:id="@+id/txtRotatePreviewHint"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_gravity="center"
-                            android:gravity="center"
-                            android:text="@string/pdf_rotate_preview_empty"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="@string/pdf_files"
                             android:textColor="@color/muted"
                             android:textSize="13sp" />
-                    </FrameLayout>
+
+                        <TextView
+                            android:id="@+id/txtPdfCount"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:singleLine="true"
+                            android:textColor="@color/muted"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/btnAddPdfTool"
+                            android:layout_width="wrap_content"
+                            android:layout_height="28dp"
+                            android:background="@drawable/bg_pill_accent"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:paddingStart="10dp"
+                            android:paddingEnd="10dp"
+                            android:text="@string/pdf_add_short"
+                            android:textColor="@color/accent"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
 
                     <TextView
-                        android:id="@+id/txtRotatePreviewCaption"
+                        android:id="@+id/txtPdfHint"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:ellipsize="middle"
-                        android:singleLine="true"
+                        android:gravity="center"
+                        android:padding="20dp"
+                        android:text="@string/pdf_tool_hint"
                         android:textColor="@color/muted"
-                        android:textSize="12sp" />
+                        android:textSize="13sp" />
+
+                    <LinearLayout
+                        android:id="@+id/listPdfFiles"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:orientation="vertical" />
                 </LinearLayout>
 
-                <!-- 解密码 -->
+                <!-- 操作卡片：3×2 操作按钮 -->
                 <LinearLayout
-                    android:id="@+id/rowPassword"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:visibility="gone">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/pdf_password"
-                        android:textColor="@color/muted" />
-
-                    <EditText
-                        android:id="@+id/editPassword"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="10dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/edit_bg"
-                        android:hint="@string/pdf_password_hint"
-                        android:importantForAutofill="no"
-                        android:inputType="textPassword"
-                        android:padding="10dp"
-                        android:textColor="@color/text"
-                        android:textColorHint="@color/disabled_text"
-                        android:textSize="13sp" />
-
-                    <TextView
-                        android:id="@+id/btnTogglePwd"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:paddingStart="10dp"
-                        android:paddingTop="8dp"
-                        android:paddingEnd="2dp"
-                        android:paddingBottom="8dp"
-                        android:text="@string/pdf_show_password"
-                        android:textColor="@color/accent"
-                        android:textSize="13sp" />
-                </LinearLayout>
-
-                <!-- 添加页码：位置与格式 -->
-                <LinearLayout
-                    android:id="@+id/rowPageNumber"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_card"
                     android:orientation="vertical"
-                    android:visibility="gone">
+                    android:padding="12dp">
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
+                    <TextView
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:minWidth="48dp"
-                            android:text="@string/pdf_number_pos"
-                            android:textColor="@color/muted" />
-
-                        <Spinner
-                            android:id="@+id/spinNumberPos"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="10dp"
-                            android:layout_weight="1" />
-                    </LinearLayout>
+                        android:fontFamily="sans-serif-medium"
+                        android:text="@string/pdf_operation"
+                        android:textColor="@color/muted"
+                        android:textSize="13sp" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:gravity="center_vertical"
                         android:orientation="horizontal">
 
                         <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:minWidth="48dp"
-                            android:text="@string/pdf_number_fmt"
-                            android:textColor="@color/muted" />
-
-                        <Spinner
-                            android:id="@+id/spinNumberFmt"
+                            android:id="@+id/btnOpMerge"
                             android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="10dp"
-                            android:layout_weight="1" />
-                    </LinearLayout>
-
-                    <!-- 起始页：前面的页不加页码，编号仍按文件真实页序 -->
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:minWidth="48dp"
-                            android:text="@string/pdf_number_start"
-                            android:textColor="@color/muted" />
-
-                        <EditText
-                            android:id="@+id/editNumberStart"
-                            android:layout_width="80dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="10dp"
-                            android:background="@drawable/edit_bg"
-                            android:importantForAutofill="no"
-                            android:inputType="number"
-                            android:padding="10dp"
-                            android:text="1"
-                            android:textColor="@color/text"
+                            android:layout_height="36dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_op_button"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="合并"
+                            android:textColor="@color/op_text"
                             android:textSize="13sp" />
 
                         <TextView
+                            android:id="@+id/btnOpSplit"
+                            android:layout_width="0dp"
+                            android:layout_height="36dp"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_op_button"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="拆分"
+                            android:textColor="@color/op_text"
+                            android:textSize="13sp" />
+
+                        <TextView
+                            android:id="@+id/btnOpRotate"
+                            android:layout_width="0dp"
+                            android:layout_height="36dp"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_op_button"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="旋转"
+                            android:textColor="@color/op_text"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/btnOpEncrypt"
+                            android:layout_width="0dp"
+                            android:layout_height="36dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_op_button"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="加密"
+                            android:textColor="@color/op_text"
+                            android:textSize="13sp" />
+
+                        <TextView
+                            android:id="@+id/btnOpDecrypt"
+                            android:layout_width="0dp"
+                            android:layout_height="36dp"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_op_button"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="移除加密"
+                            android:textColor="@color/op_text"
+                            android:textSize="13sp" />
+
+                        <TextView
+                            android:id="@+id/btnOpNumber"
+                            android:layout_width="0dp"
+                            android:layout_height="36dp"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_op_button"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="添加页码"
+                            android:textColor="@color/op_text"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- 选项卡片 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="@string/pdf_options"
+                            android:textColor="@color/muted"
+                            android:textSize="13sp" />
+
+                        <TextView
+                            android:id="@+id/txtPdfOpTitle"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="10dp"
+                            android:layout_marginStart="8dp"
                             android:layout_weight="1"
-                            android:gravity="end"
-                            android:text="@string/pdf_number_start_tip"
+                            android:singleLine="true"
+                            android:textColor="@color/text"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <!-- 合并：顺序说明 -->
+                    <TextView
+                        android:id="@+id/rowMergeHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text="@string/pdf_merge_hint"
+                        android:textColor="@color/muted"
+                        android:textSize="13sp" />
+
+                    <!-- 拆分：每 N 页一份 -->
+                    <LinearLayout
+                        android:id="@+id/rowSplit"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="56dp"
+                                android:layout_height="wrap_content"
+                                android:text="@string/pdf_pages_per_file"
+                                android:textColor="@color/muted"
+                                android:textSize="13sp" />
+
+                            <EditText
+                                android:id="@+id/editSplit"
+                                android:layout_width="90dp"
+                                android:layout_height="36dp"
+                                android:layout_marginStart="10dp"
+                                android:background="@drawable/edit_bg"
+                                android:gravity="center_vertical"
+                                android:importantForAutofill="no"
+                                android:inputType="number"
+                                android:paddingStart="10dp"
+                                android:paddingEnd="10dp"
+                                android:text="50"
+                                android:textColor="@color/text"
+                                android:textSize="13sp" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:lineSpacingExtra="2dp"
+                            android:text="@string/pdf_split_hint"
                             android:textColor="@color/muted"
                             android:textSize="12sp" />
                     </LinearLayout>
 
-                    <!-- 页码预览：起始页按当前设置盖好页码的效果 -->
+                    <!-- 旋转角度：分段按钮 -->
                     <LinearLayout
-                        android:id="@+id/rowPageNumberPreview"
+                        android:id="@+id/rowRotate"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:layout_width="56dp"
+                            android:layout_height="wrap_content"
+                            android:text="@string/pdf_angle"
+                            android:textColor="@color/muted"
+                            android:textSize="13sp" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:layout_weight="1"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/btnRotate90"
+                                android:layout_width="0dp"
+                                android:layout_height="34dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_seg_button"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="90°"
+                                android:textColor="@color/seg_text"
+                                android:textSize="12sp" />
+
+                            <TextView
+                                android:id="@+id/btnRotate180"
+                                android:layout_width="0dp"
+                                android:layout_height="34dp"
+                                android:layout_marginStart="6dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_seg_button"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="180°"
+                                android:textColor="@color/seg_text"
+                                android:textSize="12sp" />
+
+                            <TextView
+                                android:id="@+id/btnRotate270"
+                                android:layout_width="0dp"
+                                android:layout_height="34dp"
+                                android:layout_marginStart="6dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_seg_button"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="270°"
+                                android:textColor="@color/seg_text"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- 旋转预览：左缩略图 + 右说明 -->
+                    <LinearLayout
+                        android:id="@+id/rowRotatePreview"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
                         android:orientation="vertical"
                         android:visibility="gone">
 
-                        <FrameLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="220dp"
-                            android:background="@drawable/edit_bg"
-                            android:padding="8dp">
-
-                            <ImageView
-                                android:id="@+id/imgNumberPreview"
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:contentDescription="@string/pdf_number_preview"
-                                android:scaleType="fitCenter"
-                                android:visibility="gone" />
-
-                            <TextView
-                                android:id="@+id/txtNumberPreviewHint"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_gravity="center"
-                                android:gravity="center"
-                                android:text="@string/pdf_number_preview_empty"
-                                android:textColor="@color/muted"
-                                android:textSize="13sp" />
-                        </FrameLayout>
-
                         <TextView
-                            android:id="@+id/txtNumberPreviewCaption"
+                            android:id="@+id/txtRotatePreviewHint"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:ellipsize="middle"
-                            android:singleLine="true"
+                            android:gravity="center"
+                            android:padding="8dp"
+                            android:text="@string/pdf_rotate_preview_empty"
                             android:textColor="@color/muted"
                             android:textSize="12sp" />
 
-                        <!-- 页码局部放大，看清字号与贴边效果 -->
                         <LinearLayout
-                            android:id="@+id/rowNumberZoom"
+                            android:id="@+id/rowRotateBody"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:visibility="gone">
+
+                            <ImageView
+                                android:id="@+id/imgRotatePreview"
+                                android:layout_width="96dp"
+                                android:layout_height="118dp"
+                                android:background="@drawable/edit_bg"
+                                android:contentDescription="@string/pdf_rotate_preview"
+                                android:padding="4dp"
+                                android:scaleType="fitCenter" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/txtRotatePreviewCaption"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:lineSpacingExtra="2dp"
+                                    android:textColor="@color/muted"
+                                    android:textSize="12sp" />
+
+                                <TextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="6dp"
+                                    android:lineSpacingExtra="2dp"
+                                    android:text="@string/pdf_rotate_preview_hint"
+                                    android:textColor="@color/muted"
+                                    android:textSize="12sp" />
+                            </LinearLayout>
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- 密码 -->
+                    <LinearLayout
+                        android:id="@+id/rowPassword"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="56dp"
+                                android:layout_height="wrap_content"
+                                android:text="@string/pdf_password"
+                                android:textColor="@color/muted"
+                                android:textSize="13sp" />
+
+                            <EditText
+                                android:id="@+id/editPassword"
+                                android:layout_width="0dp"
+                                android:layout_height="36dp"
+                                android:layout_marginStart="10dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/edit_bg"
+                                android:gravity="center_vertical"
+                                android:hint="@string/pdf_password_hint"
+                                android:importantForAutofill="no"
+                                android:inputType="textPassword"
+                                android:paddingStart="10dp"
+                                android:paddingEnd="10dp"
+                                android:textColor="@color/text"
+                                android:textColorHint="@color/disabled_text"
+                                android:textSize="13sp" />
+
+                            <TextView
+                                android:id="@+id/btnTogglePwd"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:padding="8dp"
+                                android:text="@string/pdf_show_password"
+                                android:textColor="@color/accent"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/txtPwdHint"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:lineSpacingExtra="2dp"
+                            android:text="@string/pdf_encrypt_hint"
+                            android:textColor="@color/muted"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <!-- 添加页码：位置 / 格式 / 起始页 + 预览 -->
+                    <LinearLayout
+                        android:id="@+id/rowPageNumber"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="56dp"
+                                android:layout_height="wrap_content"
+                                android:text="@string/pdf_number_pos"
+                                android:textColor="@color/muted"
+                                android:textSize="13sp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="10dp"
+                                android:layout_weight="1"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/btnNumPos0"
+                                    android:layout_width="0dp"
+                                    android:layout_height="34dp"
+                                    android:layout_weight="1"
+                                    android:background="@drawable/bg_seg_button"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:singleLine="true"
+                                    android:text="底部居中"
+                                    android:textColor="@color/seg_text"
+                                    android:textSize="11sp" />
+
+                                <TextView
+                                    android:id="@+id/btnNumPos1"
+                                    android:layout_width="0dp"
+                                    android:layout_height="34dp"
+                                    android:layout_marginStart="4dp"
+                                    android:layout_weight="1"
+                                    android:background="@drawable/bg_seg_button"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:singleLine="true"
+                                    android:text="底部右侧"
+                                    android:textColor="@color/seg_text"
+                                    android:textSize="11sp" />
+
+                                <TextView
+                                    android:id="@+id/btnNumPos2"
+                                    android:layout_width="0dp"
+                                    android:layout_height="34dp"
+                                    android:layout_marginStart="4dp"
+                                    android:layout_weight="1"
+                                    android:background="@drawable/bg_seg_button"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:singleLine="true"
+                                    android:text="顶部居中"
+                                    android:textColor="@color/seg_text"
+                                    android:textSize="11sp" />
+
+                                <TextView
+                                    android:id="@+id/btnNumPos3"
+                                    android:layout_width="0dp"
+                                    android:layout_height="34dp"
+                                    android:layout_marginStart="4dp"
+                                    android:layout_weight="1"
+                                    android:background="@drawable/bg_seg_button"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:singleLine="true"
+                                    android:text="顶部右侧"
+                                    android:textColor="@color/seg_text"
+                                    android:textSize="11sp" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="56dp"
+                                android:layout_height="wrap_content"
+                                android:text="@string/pdf_number_fmt"
+                                android:textColor="@color/muted"
+                                android:textSize="13sp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="10dp"
+                                android:layout_weight="1"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/btnNumFmt0"
+                                    android:layout_width="0dp"
+                                    android:layout_height="34dp"
+                                    android:layout_weight="1"
+                                    android:background="@drawable/bg_seg_button"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:singleLine="true"
+                                    android:text="1 / N"
+                                    android:textColor="@color/seg_text"
+                                    android:textSize="12sp" />
+
+                                <TextView
+                                    android:id="@+id/btnNumFmt1"
+                                    android:layout_width="0dp"
+                                    android:layout_height="34dp"
+                                    android:layout_marginStart="6dp"
+                                    android:layout_weight="1"
+                                    android:background="@drawable/bg_seg_button"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:singleLine="true"
+                                    android:text="仅当前页"
+                                    android:textColor="@color/seg_text"
+                                    android:textSize="12sp" />
+
+                                <TextView
+                                    android:id="@+id/btnNumFmt2"
+                                    android:layout_width="0dp"
+                                    android:layout_height="34dp"
+                                    android:layout_marginStart="6dp"
+                                    android:layout_weight="1"
+                                    android:background="@drawable/bg_seg_button"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:singleLine="true"
+                                    android:text="- 1 -"
+                                    android:textColor="@color/seg_text"
+                                    android:textSize="12sp" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="56dp"
+                                android:layout_height="wrap_content"
+                                android:text="@string/pdf_number_start"
+                                android:textColor="@color/muted"
+                                android:textSize="13sp" />
+
+                            <LinearLayout
+                                android:layout_width="wrap_content"
+                                android:layout_height="34dp"
+                                android:layout_marginStart="10dp"
+                                android:background="@drawable/bg_stepper"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/btnNumStartMinus"
+                                    android:layout_width="34dp"
+                                    android:layout_height="match_parent"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:text="−"
+                                    android:textColor="@color/accent"
+                                    android:textSize="18sp" />
+
+                                <TextView
+                                    android:id="@+id/txtNumStart"
+                                    android:layout_width="36dp"
+                                    android:layout_height="match_parent"
+                                    android:gravity="center"
+                                    android:text="1"
+                                    android:textColor="@color/text"
+                                    android:textSize="14sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/btnNumStartPlus"
+                                    android:layout_width="34dp"
+                                    android:layout_height="match_parent"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:text="+"
+                                    android:textColor="@color/accent"
+                                    android:textSize="18sp" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:layout_weight="1"
+                                android:gravity="end"
+                                android:lineSpacingExtra="1dp"
+                                android:text="@string/pdf_number_start_tip"
+                                android:textColor="@color/muted"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/rowPageNumberPreview"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
                             android:orientation="vertical"
                             android:visibility="gone">
 
                             <TextView
+                                android:id="@+id/txtNumberPreviewHint"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:text="@string/pdf_number_zoom"
+                                android:gravity="center"
+                                android:padding="8dp"
+                                android:text="@string/pdf_number_preview_empty"
                                 android:textColor="@color/muted"
                                 android:textSize="12sp" />
 
-                            <FrameLayout
+                            <LinearLayout
+                                android:id="@+id/rowNumberBody"
                                 android:layout_width="match_parent"
-                                android:layout_height="72dp"
-                                android:layout_marginTop="4dp"
-                                android:background="@drawable/edit_bg"
-                                android:padding="4dp">
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:visibility="gone">
 
                                 <ImageView
-                                    android:id="@+id/imgNumberZoom"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="match_parent"
-                                    android:contentDescription="@string/pdf_number_zoom"
+                                    android:id="@+id/imgNumberPreview"
+                                    android:layout_width="84dp"
+                                    android:layout_height="116dp"
+                                    android:background="@drawable/edit_bg"
+                                    android:contentDescription="@string/pdf_number_preview"
+                                    android:padding="4dp"
                                     android:scaleType="fitCenter" />
-                            </FrameLayout>
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="12dp"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:id="@+id/txtNumberPreviewCaption"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:lineSpacingExtra="2dp"
+                                        android:textColor="@color/muted"
+                                        android:textSize="12sp" />
+
+                                    <LinearLayout
+                                        android:id="@+id/rowNumberZoom"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="8dp"
+                                        android:orientation="vertical"
+                                        android:visibility="gone">
+
+                                        <TextView
+                                            android:layout_width="match_parent"
+                                            android:layout_height="wrap_content"
+                                            android:text="@string/pdf_number_zoom"
+                                            android:textColor="@color/muted"
+                                            android:textSize="11sp" />
+
+                                        <FrameLayout
+                                            android:layout_width="match_parent"
+                                            android:layout_height="56dp"
+                                            android:layout_marginTop="4dp"
+                                            android:background="@drawable/edit_bg"
+                                            android:padding="4dp">
+
+                                            <ImageView
+                                                android:id="@+id/imgNumberZoom"
+                                                android:layout_width="match_parent"
+                                                android:layout_height="match_parent"
+                                                android:contentDescription="@string/pdf_number_zoom"
+                                                android:scaleType="fitCenter" />
+                                        </FrameLayout>
+                                    </LinearLayout>
+                                </LinearLayout>
+                            </LinearLayout>
                         </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                <LinearLayout style="@style/NoteCard">
+
+                    <TextView style="@style/NoteTitle" />
 
                     <TextView
-                        android:layout_width="64dp"
-                        android:layout_height="wrap_content"
-                        android:text="@string/output_dir"
-                        android:textColor="@color/muted" />
-
-                    <TextView
-                        android:id="@+id/txtPdfOutDir"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="8dp"
-                        android:layout_weight="1"
-                        android:ellipsize="middle"
-                        android:singleLine="true"
-                        android:text="@string/not_chosen"
-                        android:textColor="@color/text"
-                        android:textSize="13sp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnPickDirPdf"
-                        style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/choose_dir" />
+                        style="@style/NoteBody"
+                        android:text="@string/pdf_tool_note" />
                 </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:orientation="horizontal">
+        <!-- 底部固定栏：输出目录 + 开始处理 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/surface"
+            android:elevation="8dp"
+            android:orientation="vertical"
+            android:paddingStart="16dp"
+            android:paddingTop="10dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="8dp">
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnRunPdf"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="@string/pdf_run" />
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/progressPdf"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:indeterminate="false"
+                android:visibility="gone"
+                app:indicatorColor="@color/accent"
+                app:trackColor="@color/track" />
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnSharePdf"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:text="@string/share"
-                        android:visibility="gone" />
-                </LinearLayout>
+            <TextView
+                android:id="@+id/txtPdfStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="4dp"
+                android:textColor="@color/muted"
+                android:textSize="12sp"
+                android:visibility="gone" />
 
-                <com.google.android.material.progressindicator.LinearProgressIndicator
-                    android:id="@+id/progressPdf"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:indeterminate="false"
-                    android:visibility="gone"
-                    app:trackColor="@color/track"
-                    app:indicatorColor="@color/accent" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_marginEnd="6dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_folder"
+                    android:tint="@color/muted" />
 
                 <TextView
-                    android:id="@+id/txtPdfStatus"
-                    android:layout_width="match_parent"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
+                    android:text="@string/output_dir"
                     android:textColor="@color/muted"
-                    android:textSize="12sp" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+                    android:textSize="13sp" />
 
-        <TextView
+                <TextView
+                    android:id="@+id/txtPdfOutDir"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:ellipsize="middle"
+                    android:singleLine="true"
+                    android:text="@string/not_chosen"
+                    android:textColor="@color/text"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnPickDirPdf"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:padding="6dp"
+                    android:text="@string/choose_dir"
+                    android:textColor="@color/accent"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnRunPdf"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="8dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="@string/pdf_run"
+                android:textColor="@color/on_accent"
+                android:textSize="15sp"
+                app:backgroundTint="@color/accent"
+                app:cornerRadius="12dp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 结果面板遮罩 -->
+    <View
+        android:id="@+id/viewPdfScrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/scrim"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone" />
+
+    <!-- 处理完成底部面板 -->
+    <LinearLayout
+        android:id="@+id/sheetPdfResult"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="@drawable/bg_bottom_sheet"
+        android:clickable="true"
+        android:elevation="12dp"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="14dp"
+        android:visibility="gone">
+
+        <View
+            android:layout_width="36dp"
+            android:layout_height="4dp"
+            android:layout_gravity="center_horizontal"
+            android:background="@drawable/bg_handle" />
+
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:text="@string/pdf_tool_note"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/bg_done_circle">
+
+                <ImageView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_check"
+                    android:tint="@color/success" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/pdf_sheet_title"
+                    android:textColor="@color/text"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/txtSheetSubtitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:textColor="@color/muted"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/listSheetOutputs"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_outlist"
+            android:orientation="vertical"
+            android:paddingStart="12dp"
+            android:paddingTop="2dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="2dp" />
+
+        <TextView
+            android:id="@+id/txtSheetMore"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
             android:textColor="@color/muted"
-            android:textSize="12sp" />
+            android:textSize="12sp"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_marginEnd="6dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_folder"
+                android:tint="@color/muted" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/pdf_sheet_output_to"
+                android:textColor="@color/muted"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/txtSheetOutDir"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:ellipsize="middle"
+                android:singleLine="true"
+                android:textColor="@color/text"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnSheetContinue"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="@string/pdf_sheet_continue"
+                android:textColor="@color/text"
+                android:textSize="14sp"
+                app:backgroundTint="@color/surface"
+                app:cornerRadius="12dp"
+                app:strokeColor="@color/border_strong" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnSheetShare"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="@string/share"
+                android:textColor="@color/on_accent"
+                android:textSize="14sp"
+                app:backgroundTint="@color/accent"
+                app:cornerRadius="12dp"
+                app:icon="@drawable/ic_share"
+                app:iconGravity="textStart"
+                app:iconPadding="6dp"
+                app:iconSize="18dp"
+                app:iconTint="@color/on_accent" />
+        </LinearLayout>
     </LinearLayout>
-</ScrollView>
+</FrameLayout>

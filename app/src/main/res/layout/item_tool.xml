@@ -2,27 +2,40 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:gravity="center_horizontal"
+    android:background="@drawable/bg_card"
+    android:clickable="true"
+    android:focusable="true"
+    android:foreground="?attr/selectableItemBackground"
+    android:minHeight="146dp"
     android:orientation="vertical"
-    android:padding="8dp">
+    android:padding="14dp">
 
     <ImageView
         android:id="@+id/toolIcon"
-        android:layout_width="54dp"
-        android:layout_height="54dp"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
         android:background="@drawable/bg_tool_tile"
         android:contentDescription="@null"
-        android:padding="14dp" />
+        android:padding="10dp" />
 
     <TextView
         android:id="@+id/toolLabel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="7dp"
+        android:layout_marginTop="10dp"
         android:ellipsize="end"
-        android:gravity="center"
-        android:lineSpacingExtra="1dp"
-        android:maxLines="2"
+        android:fontFamily="sans-serif-medium"
+        android:maxLines="1"
         android:textColor="@color/text"
+        android:textSize="15sp" />
+
+    <TextView
+        android:id="@+id/toolDesc"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:lineSpacingExtra="2dp"
+        android:minLines="2"
+        android:textColor="@color/muted"
         android:textSize="12sp" />
 </LinearLayout>

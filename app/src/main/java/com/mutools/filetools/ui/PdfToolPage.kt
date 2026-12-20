@@ -1,5 +1,6 @@
 package com.mutools.filetools.ui
 
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -12,8 +13,8 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
-import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -66,6 +67,11 @@ class PdfToolPage(
     private var numberPreviewJob: Job? = null
     private var numberPreviewBitmap: Bitmap? = null
     private var numberZoomBitmap: Bitmap? = null
+    private var currentOp = 0
+    private var rotateIndex = 0
+    private var numberPosIndex = 1
+    private var numberFmtIndex = 0
+    private var numberStart = 1
 
     init {
         container.addView(binding.root)
@@ -79,36 +85,53 @@ class PdfToolPage(
     private fun setup() {
         binding.btnAddPdfTool.setOnClickListener { host.pickPdfs() }
         binding.btnPickDirPdf.setOnClickListener { host.pickTree() }
-        binding.btnClearPdf.setOnClickListener {
-            if (docs.isEmpty()) return@setOnClickListener
-            docs.clear()
-            rebuild()
-        }
         binding.btnRunPdf.setOnClickListener { run() }
-        binding.btnSharePdf.setOnClickListener {
-            val items = synchronized(lastOutputs) { lastOutputs.toList() }
-            if (!Sharing.share(activity, items, "application/pdf")) toast(getString(R.string.share_failed))
+        binding.btnSheetShare.setOnClickListener { shareOutputs() }
+        binding.btnSheetContinue.setOnClickListener { dismissResult() }
+        binding.viewPdfScrim.setOnClickListener { dismissResult() }
+
+        val opButtons = listOf(
+            binding.btnOpMerge, binding.btnOpSplit, binding.btnOpRotate,
+            binding.btnOpEncrypt, binding.btnOpDecrypt, binding.btnOpNumber,
+        )
+        opButtons.forEachIndexed { i, b -> b.setOnClickListener { selectOp(i) } }
+
+        val rotateButtons = listOf(binding.btnRotate90, binding.btnRotate180, binding.btnRotate270)
+        rotateButtons.forEachIndexed { i, b ->
+            b.setOnClickListener {
+                rotateIndex = i
+                bindRotateButtons()
+                refreshPreview()
+            }
         }
 
-        binding.spinOp.adapter = ArrayAdapter(
-            activity, android.R.layout.simple_spinner_item,
-            activity.resources.getStringArray(R.array.pdf_ops)
-        ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-        binding.spinOp.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, pos: Int, id: Long) {
-                binding.rowSplit.visibility = if (pos == 1) View.VISIBLE else View.GONE
-                binding.rowRotate.visibility = if (pos == 2) View.VISIBLE else View.GONE
-                binding.rowRotatePreview.visibility = if (pos == 2) View.VISIBLE else View.GONE
-                binding.rowPassword.visibility = if (pos == 3 || pos == 4) View.VISIBLE else View.GONE
-                binding.rowPageNumber.visibility = if (pos == 5) View.VISIBLE else View.GONE
-                binding.editPassword.hint = getString(
-                    if (pos == 3) R.string.pdf_password_hint_encrypt else R.string.pdf_password_hint_decrypt
-                )
-                refreshPreview()
+        val posButtons = listOf(binding.btnNumPos0, binding.btnNumPos1, binding.btnNumPos2, binding.btnNumPos3)
+        posButtons.forEachIndexed { i, b ->
+            b.setOnClickListener {
+                numberPosIndex = i
+                bindNumberButtons()
                 refreshNumberPreview()
             }
-
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+        }
+        val fmtButtons = listOf(binding.btnNumFmt0, binding.btnNumFmt1, binding.btnNumFmt2)
+        fmtButtons.forEachIndexed { i, b ->
+            b.setOnClickListener {
+                numberFmtIndex = i
+                bindNumberButtons()
+                refreshNumberPreview()
+            }
+        }
+        binding.btnNumStartMinus.setOnClickListener {
+            if (numberStart > 1) {
+                numberStart--
+                binding.txtNumStart.text = numberStart.toString()
+                refreshNumberPreview()
+            }
+        }
+        binding.btnNumStartPlus.setOnClickListener {
+            numberStart++
+            binding.txtNumStart.text = numberStart.toString()
+            refreshNumberPreview()
         }
 
         binding.btnTogglePwd.setOnClickListener {
@@ -120,43 +143,59 @@ class PdfToolPage(
             et.setSelection(et.text.length)
         }
 
-        binding.spinRotate.adapter = ArrayAdapter(
-            activity, android.R.layout.simple_spinner_item,
-            activity.resources.getStringArray(R.array.pdf_rotate)
-        ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-        binding.spinRotate.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, pos: Int, id: Long) {
-                refreshPreview()
-            }
-
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
-        }
-
-        binding.spinNumberPos.adapter = ArrayAdapter(
-            activity, android.R.layout.simple_spinner_item,
-            activity.resources.getStringArray(R.array.pdf_number_pos)
-        ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-        binding.spinNumberPos.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, pos: Int, id: Long) {
-                refreshNumberPreview()
-            }
-
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
-        }
-        binding.spinNumberFmt.adapter = ArrayAdapter(
-            activity, android.R.layout.simple_spinner_item,
-            activity.resources.getStringArray(R.array.pdf_number_fmt)
-        ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-        binding.spinNumberFmt.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, pos: Int, id: Long) {
-                refreshNumberPreview()
-            }
-
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
-        }
-        binding.editNumberStart.doAfterTextChanged { refreshNumberPreview() }
-
+        bindRotateButtons()
+        bindNumberButtons()
+        binding.txtNumStart.text = numberStart.toString()
+        selectOp(0)
         onTreeChanged()
+        rebuild()
+    }
+
+    private fun bindRotateButtons() {
+        binding.btnRotate90.isSelected = rotateIndex == 0
+        binding.btnRotate180.isSelected = rotateIndex == 1
+        binding.btnRotate270.isSelected = rotateIndex == 2
+    }
+
+    private fun bindNumberButtons() {
+        binding.btnNumPos0.isSelected = numberPosIndex == 0
+        binding.btnNumPos1.isSelected = numberPosIndex == 1
+        binding.btnNumPos2.isSelected = numberPosIndex == 2
+        binding.btnNumPos3.isSelected = numberPosIndex == 3
+        binding.btnNumFmt0.isSelected = numberFmtIndex == 0
+        binding.btnNumFmt1.isSelected = numberFmtIndex == 1
+        binding.btnNumFmt2.isSelected = numberFmtIndex == 2
+    }
+
+    private fun selectOp(op: Int) {
+        currentOp = op.coerceIn(0, 5)
+        val opButtons = listOf(
+            binding.btnOpMerge, binding.btnOpSplit, binding.btnOpRotate,
+            binding.btnOpEncrypt, binding.btnOpDecrypt, binding.btnOpNumber,
+        )
+        opButtons.forEachIndexed { i, b -> b.isSelected = i == currentOp }
+        binding.txtPdfOpTitle.text = opButtons[currentOp].text
+        binding.rowMergeHint.visibility = if (currentOp == 0) View.VISIBLE else View.GONE
+        binding.rowSplit.visibility = if (currentOp == 1) View.VISIBLE else View.GONE
+        binding.rowRotate.visibility = if (currentOp == 2) View.VISIBLE else View.GONE
+        binding.rowRotatePreview.visibility = if (currentOp == 2) View.VISIBLE else View.GONE
+        binding.rowPassword.visibility = if (currentOp == 3 || currentOp == 4) View.VISIBLE else View.GONE
+        binding.rowPageNumber.visibility = if (currentOp == 5) View.VISIBLE else View.GONE
+        binding.editPassword.hint = getString(
+            if (currentOp == 3) R.string.pdf_password_hint_encrypt else R.string.pdf_password_hint_decrypt
+        )
+        binding.txtPwdHint.text = getString(
+            if (currentOp == 3) R.string.pdf_encrypt_hint else R.string.pdf_decrypt_hint
+        )
+        refreshPreview()
+        refreshNumberPreview()
+    }
+
+    /** 清空文件列表（顶部栏「清空」按钮调用）。 */
+    fun clearDocs() {
+        if (synchronized(docs) { docs.isEmpty() }) return
+        synchronized(docs) { docs.clear() }
+        dismissResult()
         rebuild()
     }
 
@@ -205,7 +244,7 @@ class PdfToolPage(
         val locked = list.count { it.locked }
         val pages = list.filter { !it.locked }.sumOf { it.pages }
         binding.txtPdfCount.text = if (list.isEmpty()) "" else buildString {
-            append("共 ${list.size} 个")
+            append("${list.size} 个")
             if (pages > 0) append(" · $pages 页")
             if (locked > 0) append(" · $locked 个已加密")
         }
@@ -214,44 +253,99 @@ class PdfToolPage(
         refreshNumberPreview()
     }
 
-    /** 一行：序号 + 文件名 + 页数 + 上移 / 下移 / 删除。 */
+    /** 一行：图标 + 文件名 + 页数/加密标签 + 上移 / 下移 / 删除。 */
     private fun fileRow(index: Int, d: Doc, total: Int): View {
+        val container = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        if (index > 0) container.addView(divider())
+
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(6), 0, dp(6))
+            setPadding(0, dp(7), 0, dp(7))
         }
-        val label = TextView(activity).apply {
-            text = "${index + 1}. ${d.name}"
+
+        val iconWrap = FrameLayout(activity).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+            background = ContextCompat.getDrawable(activity, R.drawable.bg_tile_small)
+        }
+        iconWrap.addView(ImageView(activity).apply {
+            setImageResource(R.drawable.ic_file)
+            imageTintList = ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.tile_red))
+            layoutParams = FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER)
+        })
+        row.addView(iconWrap)
+
+        val meta = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { marginStart = dp(10) }
+        }
+        meta.addView(TextView(activity).apply {
+            text = d.name
             setTextColor(ContextCompat.getColor(activity, R.color.text))
-            textSize = 13f
+            textSize = 14f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.MIDDLE
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+
+        val sub = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        val pages = TextView(activity).apply {
-            text = if (d.locked) "已加密" else activity.getString(R.string.pdf_pages_unit, d.pages)
-            setTextColor(ContextCompat.getColor(activity, R.color.muted))
-            textSize = 12f
-            setPadding(dp(6), 0, dp(6), 0)
+        if (d.pages > 0) {
+            sub.addView(TextView(activity).apply {
+                text = activity.getString(R.string.pdf_pages_unit, d.pages)
+                setTextColor(ContextCompat.getColor(activity, R.color.muted))
+                textSize = 12f
+            })
         }
-        row.addView(label)
-        row.addView(pages)
-        row.addView(miniButton("↑") { move(index, -1) }.apply { isEnabled = index > 0; alpha = if (index > 0) 1f else 0.3f })
-        row.addView(miniButton("↓") { move(index, 1) }.apply { isEnabled = index < total - 1; alpha = if (index < total - 1) 1f else 0.3f })
-        row.addView(miniButton("✕") {
+        if (d.locked) {
+            val tag = TextView(activity).apply {
+                text = getString(R.string.pdf_locked_tag)
+                textSize = 11f
+                setTextColor(ContextCompat.getColor(activity, R.color.accent))
+                background = ContextCompat.getDrawable(activity, R.drawable.bg_pill_accent)
+                setPadding(dp(6), dp(2), dp(6), dp(2))
+                val lock = ContextCompat.getDrawable(activity, R.drawable.ic_lock)?.mutate()
+                lock?.setTint(ContextCompat.getColor(activity, R.color.accent))
+                lock?.setBounds(0, 0, dp(11), dp(11))
+                setCompoundDrawables(lock, null, null, null)
+                compoundDrawablePadding = dp(3)
+            }
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            if (sub.childCount > 0) lp.marginStart = dp(6)
+            tag.layoutParams = lp
+            sub.addView(tag)
+        }
+        meta.addView(sub)
+        row.addView(meta)
+
+        row.addView(actionButton("↑", index > 0) { move(index, -1) })
+        row.addView(actionButton("↓", index < total - 1) { move(index, 1) })
+        row.addView(actionButton("✕", true) {
             synchronized(docs) { if (index in docs.indices) docs.removeAt(index) }
             rebuild()
         })
-        return row
+        container.addView(row)
+        return container
     }
 
-    private fun miniButton(text: String, onClick: () -> Unit): TextView =
+    private fun divider(): View = View(activity).apply {
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
+        setBackgroundColor(ContextCompat.getColor(activity, R.color.border))
+    }
+
+    private fun actionButton(text: String, enabled: Boolean, onClick: () -> Unit): TextView =
         TextView(activity).apply {
             this.text = text
-            textSize = 15f
-            setTextColor(ContextCompat.getColor(activity, R.color.accent))
-            setPadding(dp(10), dp(4), dp(10), dp(4))
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setTextColor(ContextCompat.getColor(activity, R.color.muted))
+            layoutParams = LinearLayout.LayoutParams(dp(30), dp(30))
+            alpha = if (enabled) 1f else 0.3f
+            isEnabled = enabled
             isClickable = true
             setOnClickListener { onClick() }
         }
@@ -268,16 +362,19 @@ class PdfToolPage(
 
     // ------------------------------------------------------------ 执行
 
-    fun onTreeChanged() {
-        val t = Prefs.outTree(activity)
-        val name = t?.let {
-            try {
-                DocumentFile.fromTreeUri(activity, Uri.parse(it))?.name
-            } catch (_: Exception) {
-                null
-            }
+    private fun outDirName(): String? {
+        val t = Prefs.outTree(activity) ?: return null
+        return try {
+            DocumentFile.fromTreeUri(activity, Uri.parse(t))?.name
+        } catch (_: Exception) {
+            null
         }
-        binding.txtPdfOutDir.text = name ?: getString(R.string.not_chosen)
+    }
+
+    fun onTreeChanged() {
+        val name = outDirName() ?: getString(R.string.not_chosen)
+        binding.txtPdfOutDir.text = name
+        binding.txtSheetOutDir.text = name
     }
 
     private fun getString(res: Int) = activity.getString(res)
@@ -293,11 +390,12 @@ class PdfToolPage(
     private fun beginJob(total: Int, msg: String) {
         running = true
         synchronized(lastOutputs) { lastOutputs.clear() }
+        dismissResult()
         binding.btnRunPdf.isEnabled = false
-        binding.btnSharePdf.visibility = View.GONE
         binding.progressPdf.visibility = View.VISIBLE
         binding.progressPdf.max = maxOf(total, 1)
         binding.progressPdf.setProgressCompat(0, false)
+        binding.txtPdfStatus.visibility = View.VISIBLE
         binding.txtPdfStatus.text = msg
     }
 
@@ -306,11 +404,73 @@ class PdfToolPage(
         activity.runOnUiThread {
             binding.btnRunPdf.isEnabled = true
             binding.progressPdf.visibility = View.GONE
-            binding.txtPdfStatus.text = msg
             val produced = synchronized(lastOutputs) { lastOutputs.size }
-            binding.btnSharePdf.visibility = if (produced > 0) View.VISIBLE else View.GONE
-            Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
+            binding.txtPdfStatus.text = msg
+            binding.txtPdfStatus.visibility = if (produced > 0) View.GONE else View.VISIBLE
+            if (produced > 0) showResult(msg) else Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun showResult(msg: String) {
+        val items = synchronized(lastOutputs) { lastOutputs.toList() }
+        if (items.isEmpty()) return
+        binding.txtSheetSubtitle.text = msg
+        binding.listSheetOutputs.removeAllViews()
+        val maxRows = 5
+        items.take(maxRows).forEachIndexed { i, item ->
+            if (i > 0) binding.listSheetOutputs.addView(divider())
+            binding.listSheetOutputs.addView(sheetFileRow(item.second))
+        }
+        if (items.size > maxRows) {
+            binding.txtSheetMore.text = activity.getString(R.string.pdf_sheet_more, items.size - maxRows)
+            binding.txtSheetMore.visibility = View.VISIBLE
+        } else {
+            binding.txtSheetMore.visibility = View.GONE
+        }
+        binding.txtSheetOutDir.text = outDirName() ?: getString(R.string.not_chosen)
+        binding.viewPdfScrim.visibility = View.VISIBLE
+        binding.sheetPdfResult.visibility = View.VISIBLE
+    }
+
+    private fun sheetFileRow(name: String): View {
+        val row = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(7), 0, dp(7))
+        }
+        val wrap = FrameLayout(activity).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
+            background = ContextCompat.getDrawable(activity, R.drawable.bg_tile_small)
+        }
+        wrap.addView(ImageView(activity).apply {
+            setImageResource(R.drawable.ic_file)
+            imageTintList = ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.tile_red))
+            layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
+        })
+        row.addView(wrap)
+        row.addView(TextView(activity).apply {
+            text = name
+            setTextColor(ContextCompat.getColor(activity, R.color.text))
+            textSize = 13f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { marginStart = dp(10) }
+        })
+        return row
+    }
+
+    /** 关掉「处理完成」面板；返回 true 表示这次按键被面板消费了。 */
+    fun dismissResult(): Boolean {
+        if (binding.sheetPdfResult.visibility != View.VISIBLE) return false
+        binding.sheetPdfResult.visibility = View.GONE
+        binding.viewPdfScrim.visibility = View.GONE
+        return true
+    }
+
+    private fun shareOutputs() {
+        val items = synchronized(lastOutputs) { lastOutputs.toList() }
+        if (!Sharing.share(activity, items, "application/pdf")) toast(getString(R.string.share_failed))
     }
 
     private fun run() {
@@ -326,7 +486,7 @@ class PdfToolPage(
             host.pickTree()
             return
         }
-        val op = binding.spinOp.selectedItemPosition
+        val op = currentOp
         if (op == 0 && list.size < 2) {
             toast(getString(R.string.pdf_need_two))
             return
@@ -345,7 +505,7 @@ class PdfToolPage(
                 }
                 doSplit(list, tree, per)
             }
-            2 -> doRotate(list, tree, ROTATE_DEGREES[binding.spinRotate.selectedItemPosition.coerceIn(0, ROTATE_DEGREES.lastIndex)])
+            2 -> doRotate(list, tree, ROTATE_DEGREES[rotateIndex.coerceIn(0, ROTATE_DEGREES.lastIndex)])
             3 -> {
                 val pwd = binding.editPassword.text.toString()
                 if (pwd.isEmpty()) {
@@ -355,14 +515,7 @@ class PdfToolPage(
                 doEncrypt(list, tree, pwd)
             }
             4 -> doDecrypt(list, tree, binding.editPassword.text.toString())
-            else -> {
-                val start = binding.editNumberStart.text.toString().trim().toIntOrNull()
-                if (start == null || start <= 0) {
-                    toast(getString(R.string.pdf_number_start_invalid))
-                    return
-                }
-                doAddNumbers(list, tree, start)
-            }
+            else -> doAddNumbers(list, tree, numberStart)
         }
     }
 
@@ -530,12 +683,8 @@ class PdfToolPage(
     }
 
     private fun doAddNumbers(list: List<Doc>, tree: DocumentFile, startPage: Int) {
-        val pos = PdfOps.NumberPos.values()[
-            binding.spinNumberPos.selectedItemPosition.coerceIn(0, PdfOps.NumberPos.values().lastIndex)
-        ]
-        val style = PdfOps.NumberStyle.values()[
-            binding.spinNumberFmt.selectedItemPosition.coerceIn(0, PdfOps.NumberStyle.values().lastIndex)
-        ]
+        val pos = PdfOps.NumberPos.values()[numberPosIndex.coerceIn(0, PdfOps.NumberPos.values().lastIndex)]
+        val style = PdfOps.NumberStyle.values()[numberFmtIndex.coerceIn(0, PdfOps.NumberStyle.values().lastIndex)]
         beginJob(list.size, "添加页码中…")
         activity.lifecycleScope.launch(Dispatchers.IO) {
             var files = 0
@@ -583,15 +732,13 @@ class PdfToolPage(
         numberPreviewJob?.cancel()
         numberPreviewJob = null
         clearNumberPreview()
-        val op = binding.spinOp.selectedItemPosition
+        val op = currentOp
         binding.rowPageNumberPreview.visibility = if (op == 5) View.VISIBLE else View.GONE
         if (op != 5) return
         val first = synchronized(docs) { docs.firstOrNull() }
-        val start = binding.editNumberStart.text.toString().trim().toIntOrNull() ?: 0
-        val posIndex = binding.spinNumberPos.selectedItemPosition.coerceIn(0, PdfOps.NumberPos.values().lastIndex)
-        val styleIndex = binding.spinNumberFmt.selectedItemPosition.coerceIn(0, PdfOps.NumberStyle.values().lastIndex)
-        val pos = PdfOps.NumberPos.values()[posIndex]
-        val style = PdfOps.NumberStyle.values()[styleIndex]
+        val start = numberStart
+        val pos = PdfOps.NumberPos.values()[numberPosIndex.coerceIn(0, PdfOps.NumberPos.values().lastIndex)]
+        val style = PdfOps.NumberStyle.values()[numberFmtIndex.coerceIn(0, PdfOps.NumberStyle.values().lastIndex)]
         when {
             first == null -> {
                 binding.txtNumberPreviewCaption.text = ""
@@ -661,7 +808,7 @@ class PdfToolPage(
             numberZoomBitmap?.let { if (!it.isRecycled) it.recycle() }
             numberZoomBitmap = zoom
             binding.imgNumberPreview.setImageBitmap(page)
-            binding.imgNumberPreview.visibility = View.VISIBLE
+            binding.rowNumberBody.visibility = View.VISIBLE
             binding.imgNumberZoom.setImageBitmap(zoom)
             binding.rowNumberZoom.visibility = View.VISIBLE
             binding.txtNumberPreviewHint.visibility = View.GONE
@@ -734,7 +881,7 @@ class PdfToolPage(
 
     private fun clearNumberPreview() {
         binding.imgNumberPreview.setImageDrawable(null)
-        binding.imgNumberPreview.visibility = View.GONE
+        binding.rowNumberBody.visibility = View.GONE
         binding.imgNumberZoom.setImageDrawable(null)
         binding.rowNumberZoom.visibility = View.GONE
         numberPreviewBitmap?.let { if (!it.isRecycled) it.recycle() }
@@ -744,7 +891,7 @@ class PdfToolPage(
     }
 
     private fun showNumberPreviewHint(text: String) {
-        binding.imgNumberPreview.visibility = View.GONE
+        binding.rowNumberBody.visibility = View.GONE
         binding.rowNumberZoom.visibility = View.GONE
         binding.txtNumberPreviewHint.text = text
         binding.txtNumberPreviewHint.visibility = View.VISIBLE
@@ -757,15 +904,15 @@ class PdfToolPage(
         previewJob?.cancel()
         previewJob = null
         clearPreview()
-        val op = binding.spinOp.selectedItemPosition
+        val op = currentOp
         binding.rowRotatePreview.visibility = if (op == 2) View.VISIBLE else View.GONE
         if (op != 2) return
         val first = synchronized(docs) { docs.firstOrNull() }
-        val pos = binding.spinRotate.selectedItemPosition.coerceIn(0, ROTATE_DEGREES.lastIndex)
+        val pos = rotateIndex.coerceIn(0, ROTATE_DEGREES.lastIndex)
         val deg = ROTATE_DEGREES[pos]
         val angle = activity.resources.getStringArray(R.array.pdf_rotate).getOrElse(pos) { "$deg°" }
         binding.txtRotatePreviewCaption.text =
-            if (first == null) "" else activity.getString(R.string.pdf_rotate_preview_caption, first.name, angle)
+            if (first == null) "" else activity.getString(R.string.pdf_rotate_preview_caption, angle)
         when {
             first == null -> {
                 showPreviewHint(getString(R.string.pdf_rotate_preview_empty))
@@ -801,7 +948,7 @@ class PdfToolPage(
             previewBitmap?.let { if (!it.isRecycled) it.recycle() }
             previewBitmap = rendered
             binding.imgRotatePreview.setImageBitmap(rendered)
-            binding.imgRotatePreview.visibility = View.VISIBLE
+            binding.rowRotateBody.visibility = View.VISIBLE
             binding.txtRotatePreviewHint.visibility = View.GONE
         }
     }
@@ -820,13 +967,13 @@ class PdfToolPage(
 
     private fun clearPreview() {
         binding.imgRotatePreview.setImageDrawable(null)
-        binding.imgRotatePreview.visibility = View.GONE
+        binding.rowRotateBody.visibility = View.GONE
         previewBitmap?.let { if (!it.isRecycled) it.recycle() }
         previewBitmap = null
     }
 
     private fun showPreviewHint(text: String) {
-        binding.imgRotatePreview.visibility = View.GONE
+        binding.rowRotateBody.visibility = View.GONE
         binding.txtRotatePreviewHint.text = text
         binding.txtRotatePreviewHint.visibility = View.VISIBLE
     }
@@ -842,12 +989,23 @@ class PdfToolPage(
         val list = synchronized(docs) { docs.toList() }
         if (list.isEmpty()) return
         state.putStringArrayList("pdf_uris", ArrayList(list.map { it.uri.toString() }))
-        state.putInt("pdf_op", binding.spinOp.selectedItemPosition)
+        state.putInt("pdf_op", currentOp)
+        state.putInt("pdf_rotate", rotateIndex)
+        state.putInt("pdf_num_pos", numberPosIndex)
+        state.putInt("pdf_num_fmt", numberFmtIndex)
+        state.putInt("pdf_num_start", numberStart)
     }
 
     fun restore(state: Bundle) {
         val uris = state.getStringArrayList("pdf_uris") ?: return
-        binding.spinOp.setSelection(state.getInt("pdf_op", 0).coerceIn(0, 5))
+        rotateIndex = state.getInt("pdf_rotate", 0).coerceIn(0, 2)
+        numberPosIndex = state.getInt("pdf_num_pos", 1).coerceIn(0, 3)
+        numberFmtIndex = state.getInt("pdf_num_fmt", 0).coerceIn(0, 2)
+        numberStart = state.getInt("pdf_num_start", 1).coerceAtLeast(1)
+        bindRotateButtons()
+        bindNumberButtons()
+        binding.txtNumStart.text = numberStart.toString()
+        selectOp(state.getInt("pdf_op", 0).coerceIn(0, 5))
         onPdfsAdded(uris.map { Uri.parse(it) })
     }
 
@@ -858,6 +1016,7 @@ class PdfToolPage(
         numberPreviewJob?.cancel()
         numberPreviewJob = null
         clearNumberPreview()
+        dismissResult()
         synchronized(lastOutputs) { lastOutputs.clear() }
     }
 }

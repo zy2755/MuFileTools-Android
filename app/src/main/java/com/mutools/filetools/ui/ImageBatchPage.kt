@@ -1,12 +1,14 @@
 package com.mutools.filetools.ui
 
+import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Bundle
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -42,6 +44,12 @@ class ImageBatchPage(
     private val lastOutputs = ArrayList<Pair<Uri, String>>()
 
     private val sideValues = intArrayOf(0, 2560, 1920, 1280, 800, 480)
+    private var ibFormatIndex = 0
+    private var ibSideIndex = 1
+
+    private val resultSheet by lazy {
+        ResultSheet(activity, binding.resultSheet) { items -> shareItems(items) }
+    }
 
     init {
         container.addView(binding.root)
@@ -55,48 +63,84 @@ class ImageBatchPage(
     private fun setup() {
         binding.btnAddImages.setOnClickListener { host.pickImages() }
         binding.btnPickDirIb.setOnClickListener { host.pickTree() }
-        binding.btnIbClear.setOnClickListener {
-            if (items.isEmpty()) return@setOnClickListener
-            items.clear()
-            rebuild()
-        }
         binding.btnIbRun.setOnClickListener { run() }
-        binding.btnShareIb.setOnClickListener {
-            val out = synchronized(lastOutputs) { lastOutputs.toList() }
-            if (out.isEmpty()) return@setOnClickListener
-            val mime = Outputs.mimeOf(out[0].second)
-            if (!Sharing.share(activity, out, mime)) toast(getString(R.string.share_failed))
-        }
-
-        binding.spinIbFormat.adapter = ArrayAdapter(
-            activity, android.R.layout.simple_spinner_item,
-            activity.resources.getStringArray(R.array.ib_formats)
-        ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-
-        binding.spinIbSide.adapter = ArrayAdapter(
-            activity, android.R.layout.simple_spinner_item,
-            activity.resources.getStringArray(R.array.ib_sides)
-        ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-        binding.spinIbSide.setSelection(1)
-
         binding.sliderIbQuality.addOnChangeListener { _, value, _ ->
             binding.txtIbQuality.text = value.toInt().toString()
         }
-
+        buildChips()
         onTreeChanged()
         rebuild()
     }
 
-    fun onTreeChanged() {
-        val t = Prefs.outTree(activity)
-        val name = t?.let {
-            try {
-                DocumentFile.fromTreeUri(activity, Uri.parse(it))?.name
-            } catch (_: Exception) {
-                null
-            }
+    private fun buildChips() {
+        buildChipRow(
+            binding.listIbFormat,
+            activity.resources.getStringArray(R.array.ib_formats),
+            ibFormatIndex,
+        ) { ibFormatIndex = it }
+        buildChipRow(
+            binding.listIbSide,
+            activity.resources.getStringArray(R.array.ib_sides),
+            ibSideIndex,
+        ) { ibSideIndex = it }
+    }
+
+    private fun buildChipRow(
+        container: LinearLayout,
+        labels: Array<String>,
+        selected: Int,
+        onPick: (Int) -> Unit,
+    ) {
+        container.removeAllViews()
+        labels.forEachIndexed { i, label ->
+            container.addView(TextView(activity).apply {
+                text = label
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setTextColor(ContextCompat.getColorStateList(activity, R.color.seg_text))
+                background = ContextCompat.getDrawable(activity, R.drawable.bg_seg_button)
+                setPadding(dp(12), 0, dp(12), 0)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)
+                ).apply { marginEnd = dp(6) }
+                isSelected = i == selected
+                isClickable = true
+                setOnClickListener {
+                    onPick(i)
+                    for (k in 0 until container.childCount) {
+                        container.getChildAt(k).isSelected = k == i
+                    }
+                }
+            })
         }
-        binding.txtIbOutDir.text = name ?: getString(R.string.not_chosen)
+    }
+
+    private fun shareItems(items: List<Pair<Uri, String>>) {
+        if (items.isEmpty()) return
+        if (!Sharing.share(activity, items, Outputs.mimeOf(items.first().second))) {
+            toast(getString(R.string.share_failed))
+        }
+    }
+
+    private fun outDirName(): String? {
+        val t = Prefs.outTree(activity) ?: return null
+        return try {
+            DocumentFile.fromTreeUri(activity, Uri.parse(t))?.name
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun onTreeChanged() {
+        binding.txtIbOutDir.text = outDirName() ?: getString(R.string.not_chosen)
+    }
+
+    fun clearDocs() {
+        if (synchronized(items) { items.isEmpty() }) return
+        synchronized(items) { items.clear() }
+        synchronized(lastOutputs) { lastOutputs.clear() }
+        resultSheet.dismiss()
+        rebuild()
     }
 
     private fun getString(res: Int) = activity.getString(res)
@@ -152,40 +196,62 @@ class ImageBatchPage(
     }
 
     private fun fileRow(index: Int, item: ImageBatch.Item): View {
+        val container = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        if (index > 0) {
+            container.addView(View(activity).apply {
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
+                setBackgroundColor(ContextCompat.getColor(activity, R.color.border))
+            })
+        }
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(7), 0, dp(7))
         }
+        val iconWrap = FrameLayout(activity).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+            background = ContextCompat.getDrawable(activity, R.drawable.bg_tile_small)
+            backgroundTintList =
+                ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.tile_teal_soft))
+        }
+        iconWrap.addView(ImageView(activity).apply {
+            setImageResource(R.drawable.ic_image)
+            imageTintList = ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.tile_teal))
+            layoutParams = FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER)
+        })
+        row.addView(iconWrap)
         val col = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { marginStart = dp(10) }
         }
         col.addView(TextView(activity).apply {
-            text = "${index + 1}. ${item.name}"
+            text = item.name
             setTextColor(ContextCompat.getColor(activity, R.color.text))
-            textSize = 13f
+            textSize = 14f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.MIDDLE
         })
         col.addView(TextView(activity).apply {
             text = fmt(R.string.ib_dim, item.width, item.height, ImageBatch.humanSize(item.bytes))
             setTextColor(ContextCompat.getColor(activity, R.color.muted))
-            textSize = 11f
+            textSize = 12f
         })
         row.addView(col)
         row.addView(TextView(activity).apply {
             text = "✕"
-            textSize = 15f
-            setTextColor(ContextCompat.getColor(activity, R.color.accent))
-            setPadding(dp(10), dp(4), dp(10), dp(4))
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setTextColor(ContextCompat.getColor(activity, R.color.muted))
+            layoutParams = LinearLayout.LayoutParams(dp(30), dp(30))
             isClickable = true
             setOnClickListener {
                 synchronized(items) { if (index in items.indices) items.removeAt(index) }
                 rebuild()
             }
         })
-        return row
+        container.addView(row)
+        return container
     }
 
     // ------------------------------------------------------------ 处理
@@ -210,21 +276,23 @@ class ImageBatchPage(
             return
         }
 
-        val format = when (binding.spinIbFormat.selectedItemPosition) {
+        val format = when (ibFormatIndex) {
             1 -> ImageBatch.Format.JPG
             2 -> ImageBatch.Format.PNG
             3 -> ImageBatch.Format.WEBP
             else -> ImageBatch.Format.KEEP
         }
-        val side = sideValues[binding.spinIbSide.selectedItemPosition.coerceIn(0, sideValues.size - 1)]
+        val side = sideValues[ibSideIndex.coerceIn(0, sideValues.size - 1)]
         val quality = binding.sliderIbQuality.value.toInt()
         val opt = ImageBatch.Opt(format, side, quality)
 
         running = true
         synchronized(lastOutputs) { lastOutputs.clear() }
+        resultSheet.dismiss()
         binding.btnIbRun.isEnabled = false
-        binding.btnShareIb.visibility = View.GONE
         binding.progressIb.visibility = View.VISIBLE
+        binding.txtIbStatus.visibility = View.VISIBLE
+        binding.txtIbStatus.text = getString(R.string.ib_processing)
         binding.progressIb.max = list.size
         binding.progressIb.setProgressCompat(0, false)
 
@@ -276,8 +344,14 @@ class ImageBatchPage(
                     binding.btnIbRun.isEnabled = true
                     binding.progressIb.visibility = View.GONE
                     binding.txtIbStatus.text = msg
-                    binding.btnShareIb.visibility = if (ok > 0) View.VISIBLE else View.GONE
-                    Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
+                    val outs = synchronized(lastOutputs) { lastOutputs.toList() }
+                    if (outs.isNotEmpty()) {
+                        binding.txtIbStatus.visibility = View.GONE
+                        resultSheet.show(msg, outs, outDirName())
+                    } else {
+                        binding.txtIbStatus.visibility = View.VISIBLE
+                        Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
+                    }
                 }
             } catch (e: Throwable) {
                 android.util.Log.w("ImageBatch", "批量处理失败", e)
@@ -293,18 +367,30 @@ class ImageBatchPage(
 
     // ------------------------------------------------------------ 状态
 
+    fun dismissResult(): Boolean = resultSheet.dismiss()
+
     fun save(state: Bundle) {
+        state.putInt("ib_fmt", ibFormatIndex)
+        state.putInt("ib_side", ibSideIndex)
+        state.putInt("ib_quality", binding.sliderIbQuality.value.toInt())
         val list = synchronized(items) { items.map { it.uri.toString() } }
         if (list.isEmpty()) return
         state.putStringArrayList("ib_uris", ArrayList(list))
     }
 
     fun restore(state: Bundle) {
+        ibFormatIndex = state.getInt("ib_fmt", 0).coerceIn(0, 3)
+        ibSideIndex = state.getInt("ib_side", 1).coerceIn(0, sideValues.size - 1)
+        buildChips()
+        state.getInt("ib_quality", -1).takeIf { it > 0 }?.let {
+            binding.sliderIbQuality.value = it.coerceIn(10, 100).toFloat()
+        }
         val uris = state.getStringArrayList("ib_uris") ?: return
         onImagesAdded(uris.map { Uri.parse(it) })
     }
 
     fun close() {
+        resultSheet.dismiss()
         synchronized(lastOutputs) { lastOutputs.clear() }
     }
 }

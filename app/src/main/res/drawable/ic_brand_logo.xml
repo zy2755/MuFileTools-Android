@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 品牌标识：一页文件 + 一对往返箭头（转换），放在强调色圆角徽章里。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+
+    <!-- 徽章 -->
+    <path
+        android:fillColor="@color/accent"
+        android:pathData="M12,0 H36 a12,12 0 0 1 12,12 V36 a12,12 0 0 1 -12,12 H12 a12,12 0 0 1 -12,-12 V12 a12,12 0 0 1 12,-12 Z" />
+
+    <!-- 文件 -->
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M14.5,7 H28 L37,16 V37.5 a3.5,3.5 0 0 1 -3.5,3.5 H14.5 a3.5,3.5 0 0 1 -3.5,-3.5 V10.5 a3.5,3.5 0 0 1 3.5,-3.5 Z" />
+
+    <!-- 折角 -->
+    <path
+        android:fillAlpha="0.28"
+        android:fillColor="@color/brand_blue"
+        android:pathData="M28,7 V13.5 a2.5,2.5 0 0 0 2.5,2.5 H37 Z" />
+
+    <!-- 往返箭头：去 -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M17,22 H31 M27.5,18.5 L31,22 L27.5,25.5"
+        android:strokeColor="@color/brand_blue"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.8" />
+
+    <!-- 往返箭头：回 -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M31,30 H17 M20.5,26.5 L17,30 L20.5,33.5"
+        android:strokeColor="@color/brand_blue"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.8" />
+</vector>

@@ -1,6 +1,7 @@
 package com.mutools.filetools
 
 import android.content.Intent
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
@@ -15,7 +16,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.recyclerview.widget.GridLayoutManager
-import com.google.android.material.tabs.TabLayout
+import androidx.recyclerview.widget.RecyclerView
 import com.mutools.filetools.databinding.ActivityMainBinding
 import com.mutools.filetools.core.Outputs
 import com.mutools.filetools.ui.ExtractPage
@@ -49,24 +50,36 @@ class MainActivity : AppCompatActivity(), Host {
     private var currentTool: String? = null
 
     private val tools: List<ToolDef> = listOf(
-        ToolDef("extract", "页面提取", "文档处理", R.drawable.ic_tool_extract, R.color.tile_blue) {
-            showTool("extract", "页面提取")
-        },
-        ToolDef("pdf", "PDF 工具箱", "文档处理", R.drawable.ic_tool_pdf, R.color.tile_red) {
-            showTool("pdf", "PDF 工具箱")
-        },
-        ToolDef("word", "Word 加目录", "文档处理", R.drawable.ic_tool_toc, R.color.tile_green) {
-            showTool("word", "Word 加目录")
-        },
-        ToolDef("sheet", "表格转换", "文档处理", R.drawable.ic_tool_sheet, R.color.tile_teal) {
-            showTool("sheet", "表格转换")
-        },
-        ToolDef("ico", "图片转 ICO", "图片处理", R.drawable.ic_tool_ico, R.color.tile_orange) {
-            showTool("ico", "图片转 ICO")
-        },
-        ToolDef("batch", "图片批量处理", "图片处理", R.drawable.ic_tool_batch, R.color.tile_purple) {
-            showTool("batch", "图片批量处理")
-        },
+        ToolDef(
+            "extract", "页面提取", "文档处理",
+            R.drawable.ic_tool_extract, R.color.tile_blue, R.color.tile_blue_soft,
+            "PDF / PPTX / XLSX 抽页，导出图片或 PDF",
+        ) { showTool("extract", "页面提取") },
+        ToolDef(
+            "pdf", "PDF 工具箱", "文档处理",
+            R.drawable.ic_tool_pdf, R.color.tile_red, R.color.tile_red_soft,
+            "合并 · 拆分 · 旋转 · 加密 · 移除加密 · 页码",
+        ) { showTool("pdf", "PDF 工具箱") },
+        ToolDef(
+            "word", "Word 加目录", "文档处理",
+            R.drawable.ic_tool_toc, R.color.tile_purple, R.color.tile_purple_soft,
+            "识别标题层级，生成目录并写回文档",
+        ) { showTool("word", "Word 加目录") },
+        ToolDef(
+            "sheet", "表格转换", "文档处理",
+            R.drawable.ic_tool_sheet, R.color.tile_green, R.color.tile_green_soft,
+            "CSV / TSV 与 XLSX 互转",
+        ) { showTool("sheet", "表格转换") },
+        ToolDef(
+            "ico", "图片转 ICO", "图片处理",
+            R.drawable.ic_tool_ico, R.color.tile_orange, R.color.tile_orange_soft,
+            "一张图生成多尺寸图标",
+        ) { showTool("ico", "图片转 ICO") },
+        ToolDef(
+            "batch", "图片批量处理", "图片处理",
+            R.drawable.ic_tool_batch, R.color.tile_teal, R.color.tile_teal_soft,
+            "批量改格式、压体积",
+        ) { showTool("batch", "图片批量处理") },
     )
 
     // ------------------------------------------------------------ 选择器路由
@@ -235,35 +248,39 @@ class MainActivity : AppCompatActivity(), Host {
         toolViews.values.forEach { it.visibility = View.GONE }
 
         toolAdapter = ToolGridAdapter(tools) { def -> showTool(def.id, def.label) }
-        binding.gridTools.layoutManager = GridLayoutManager(this, 4)
+        binding.gridTools.layoutManager = GridLayoutManager(this, 2)
+        val gap = (6 * resources.displayMetrics.density).toInt()
+        binding.gridTools.addItemDecoration(object : RecyclerView.ItemDecoration() {
+            override fun getItemOffsets(outRect: Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
+                outRect.set(gap, gap, gap, gap)
+            }
+        })
         binding.gridTools.adapter = toolAdapter
 
-        val tabs = binding.tabs
-        tabs.addTab(tabs.newTab().setText("全部"))
-        tabs.addTab(tabs.newTab().setText("图片处理"))
-        tabs.addTab(tabs.newTab().setText("文档处理"))
-        tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-            override fun onTabSelected(tab: TabLayout.Tab) {
-                val cat = when (tab.position) {
-                    1 -> "图片处理"
-                    2 -> "文档处理"
-                    else -> null
-                }
-                toolAdapter.filter(cat)
-                binding.txtSection.text = cat ?: getString(R.string.section_common)
-            }
-
-            override fun onTabUnselected(tab: TabLayout.Tab) {}
-            override fun onTabReselected(tab: TabLayout.Tab) {}
-        })
+        binding.tabAll.isSelected = true
+        binding.tabAll.setOnClickListener { pickCategory(null) }
+        binding.tabImages.setOnClickListener { pickCategory("图片处理") }
+        binding.tabDocs.setOnClickListener { pickCategory("文档处理") }
 
         binding.btnBack.setOnClickListener { showHome() }
+        binding.btnToolAction.setOnClickListener {
+            when (currentTool) {
+                "pdf" -> pdfToolPage?.clearDocs()
+                "extract" -> extractPage?.clearDocs()
+                "word" -> wordTocPage?.clearDocs()
+                "sheet" -> sheetConvPage?.clearDocs()
+                "batch" -> imageBatchPage?.clearDocs()
+            }
+        }
         binding.btnTheme.setOnClickListener { cycleTheme() }
         applyTheme(Prefs.themeMode(this))
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (binding.toolLayer.visibility == View.VISIBLE) showHome() else finish()
+                if (binding.toolLayer.visibility == View.VISIBLE) {
+                    if (dismissCurrentResult()) return
+                    showHome()
+                } else finish()
             }
         })
 
@@ -309,12 +326,20 @@ class MainActivity : AppCompatActivity(), Host {
 
     // ------------------------------------------------------------ 首页 ↔ 工具页
 
+    private fun pickCategory(cat: String?) {
+        binding.tabAll.isSelected = cat == null
+        binding.tabImages.isSelected = cat == "图片处理"
+        binding.tabDocs.isSelected = cat == "文档处理"
+        toolAdapter.filter(cat)
+    }
+
     private fun showTool(id: String, label: String) {
         currentTool = id
-        binding.homeScroll.visibility = View.GONE
-        binding.tabs.visibility = View.GONE
+        binding.homeLayer.visibility = View.GONE
         binding.toolLayer.visibility = View.VISIBLE
         binding.txtToolTitle.text = label
+        val clearable = id == "pdf" || id == "extract" || id == "word" || id == "sheet" || id == "batch"
+        binding.btnToolAction.visibility = if (clearable) View.VISIBLE else View.GONE
         toolViews.forEach { (k, v) -> v.visibility = if (k == id) View.VISIBLE else View.GONE }
         if (id == "pdf") pdfToolPage?.onTreeChanged()
         if (id == "word") wordTocPage?.onTreeChanged()
@@ -323,10 +348,20 @@ class MainActivity : AppCompatActivity(), Host {
         if (id == "extract") extractPage?.onTreeChanged()
     }
 
+    private fun dismissCurrentResult(): Boolean = when (currentTool) {
+        "pdf" -> pdfToolPage?.dismissResult() == true
+        "extract" -> extractPage?.dismissResult() == true
+        "word" -> wordTocPage?.dismissResult() == true
+        "sheet" -> sheetConvPage?.dismissResult() == true
+        "batch" -> imageBatchPage?.dismissResult() == true
+        "ico" -> icoPage?.dismissResult() == true
+        else -> false
+    }
+
     private fun showHome() {
+        dismissCurrentResult()
         binding.toolLayer.visibility = View.GONE
-        binding.homeScroll.visibility = View.VISIBLE
-        binding.tabs.visibility = View.VISIBLE
+        binding.homeLayer.visibility = View.VISIBLE
     }
 
     // ------------------------------------------------------------ 主题
